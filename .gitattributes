@@ -1,0 +1,5 @@
+# 所有文字檔在儲存庫與取出時一律使用 LF（Windows 的 Git 預設會轉成 CRLF，會讓 deploy/entrypoint.sh 在容器內無法執行）
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary

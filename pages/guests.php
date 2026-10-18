@@ -1,0 +1,629 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+requireLogin();
+requirePermission('guests');
+$pageTitle = '賓客管理';
+$db = getDB();
+$wid = currentWeddingId();
+
+// 統計
+$stats = $db->prepare("
+  SELECT
+    COUNT(*) AS total,
+    SUM(rsvp_status='confirmed') AS confirmed,
+    SUM(rsvp_status='pending')   AS pending
+  FROM guests WHERE wedding_id = ?
+");
+$stats->execute([$wid]);
+$s = $stats->fetch();
+
+$headStmt = $db->prepare("SELECT COALESCE(SUM(headcount),0) AS total FROM guests WHERE wedding_id=? AND rsvp_status='confirmed'");
+$headStmt->execute([$wid]);
+$totalHeadcount = (int)$headStmt->fetchColumn();
+
+// 桌位選單
+$tableOpts = $db->prepare("SELECT id, name FROM tables_setup WHERE wedding_id = ? ORDER BY name");
+$tableOpts->execute([$wid]);
+$tableOpts = $tableOpts->fetchAll();
+
+require_once __DIR__ . '/../includes/layout.php';
+?>
+
+<div class="topbar">
+  <h2>賓客管理</h2>
+  <div class="topbar-actions">
+    <?php if (isAdmin()): ?>
+    <a class="btn" href="/wedding/pages/guests_relations.php"><i class="ti ti-sitemap"></i> 關係分類管理</a>
+    <?php endif; ?>
+    <a class="btn" href="/wedding/pages/guests_import.php"><i class="ti ti-file-upload"></i> 匯入賓客名單</a>
+    <button class="btn btn-primary" onclick="openAddGuestModal()">
+      <i class="ti ti-plus"></i> 新增賓客
+    </button>
+  </div>
+</div>
+
+<div class="content">
+  <!-- 統計 -->
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-label">總邀請</div><div class="stat-value" id="stat-total"><?= $s['total'] ?></div><div class="stat-sub">人</div></div>
+    <div class="stat-card"><div class="stat-label">確認出席</div><div class="stat-value" id="stat-confirmed" style="color:#3B6D11"><?= $s['confirmed'] ?></div></div>
+    <div class="stat-card"><div class="stat-label">待回覆</div><div class="stat-value" id="stat-pending" style="color:#854F0B"><?= $s['pending'] ?></div></div>
+    <div class="stat-card"><div class="stat-label">預計出席人數</div><div class="stat-value" id="stat-headcount" style="color:#7A6547"><?= $totalHeadcount ?></div><div class="stat-sub">含同行</div></div>
+  </div>
+
+  <div class="card">
+    <div class="search-bar">
+      <i class="ti ti-search" style="color:#8A7D6A"></i>
+      <input type="text" id="q" placeholder="搜尋姓名、桌次..." oninput="loadGuests()">
+      <select id="f-main" onchange="onFilterMainChange()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit">
+        <option value="">全部（不篩選）</option>
+        <option value="status">回覆狀態</option>
+        <option value="table">桌次</option>
+        <option value="relation">關係</option>
+        <option value="headcount">人數</option>
+      </select>
+      <select id="f-sub" onchange="onFilterSubChange()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit;display:none"></select>
+      <select id="f-sub3" onchange="loadGuests()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit;display:none"></select>
+      <?php if (hasEditPermission()): ?>
+      <button class="select-toggle" id="select-toggle-btn" onclick="toggleSelectMode()"><i class="ti ti-checklist"></i> 多選</button>
+      <?php endif; ?>
+    </div>
+    <table>
+      <thead>
+        <tr id="guest-thead-row"><th style="text-align:center">姓名</th><th class="col-secondary" style="text-align:center">桌次</th><th class="col-secondary" style="text-align:center">關係</th><th class="col-secondary" style="text-align:center">人數</th><th class="col-secondary" style="text-align:center">RSVP</th><th class="col-secondary" style="text-align:center">報到</th><th class="col-secondary">備註</th><th style="text-align:center">操作</th></tr>
+      </thead>
+      <tbody id="guest-tbody"><tr><td colspan="8" style="text-align:center;color:#8A7D6A;padding:24px">載入中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="bulkbar" id="bulk-bar" style="display:none">
+  <span>已選取 <b id="bulk-count">0</b> 筆</span>
+  <button class="btn-link" onclick="toggleSelectAll()">全選本頁</button>
+  <button class="btn-del" onclick="bulkDeleteGuests()"><i class="ti ti-trash"></i> 刪除已選取</button>
+  <button class="btn-link" onclick="exitSelectMode()">取消</button>
+</div>
+
+<!-- 新增 Modal -->
+<div class="modal-overlay" id="modal-add">
+  <div class="modal">
+    <h3>新增賓客</h3>
+    <div class="form-group"><label>姓名 *</label><input type="text" id="a-name" placeholder="請輸入姓名"></div>
+    <div class="form-group"><label>桌次</label>
+      <select id="a-table">
+        <option value="">待分配</option>
+        <?php foreach ($tableOpts as $t): ?>
+        <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="form-group"><label>關係</label>
+      <div style="display:flex;gap:8px">
+        <select id="a-relation-top" onchange="onRelationTopChange('a')" style="flex:1"></select>
+        <select id="a-relation-sub" style="flex:1"></select>
+      </div>
+    </div>
+    <div class="form-group"><label>出席人數</label><input type="number" id="a-count" min="1" max="20" value="1" style="width:100px"></div>
+    <div class="form-group"><label>活動類型</label>
+      <select id="a-event-type">
+        <option value="full">證婚＋晚宴</option>
+        <option value="dinner" selected>僅晚宴</option>
+      </select>
+    </div>
+    <div class="form-group"><label>餐點偏好</label>
+      <select id="a-meal" onchange="toggleMixedMeal('a', this.value)">
+        <option value="normal" selected>葷食</option>
+        <option value="vegetarian">素食</option>
+        <option value="mixed">葷素皆有</option>
+      </select>
+    </div>
+    <div class="form-group" id="a-meal-mix" style="display:none">
+      <label>葷素人數分配</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="number" id="a-meat" min="0" max="20" value="0" placeholder="葷" style="width:80px;text-align:center">
+        <span style="color:#8A7D6A;font-size:12px">葷／素</span>
+        <input type="number" id="a-veg" min="0" max="20" value="0" placeholder="素" style="width:80px;text-align:center">
+      </div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="a-baby-seat" onchange="toggleBabySeat('a', this.checked)" style="width:auto">需要嬰兒座椅</label>
+      <div id="a-baby-seat-wrap" style="display:none;margin-top:8px">
+        <input type="number" id="a-baby-seat-count" min="1" max="10" value="1" style="width:100px" placeholder="座椅張數">
+      </div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="a-mail-invite" onchange="toggleMailInvite('a', this.checked)" style="width:auto">需要寄送紙本喜帖</label>
+      <div id="a-mail-wrap" style="display:none;margin-top:8px">
+        <input type="text" id="a-mail-recipient" placeholder="收件人姓名" style="margin-bottom:8px">
+        <input type="text" id="a-mail-address" placeholder="寄送地址">
+      </div>
+    </div>
+    <div class="form-group"><label>RSVP 狀態</label>
+      <select id="a-status">
+        <option value="pending">待確認</option>
+        <option value="confirmed">已確認</option>
+        <option value="declined">婉拒</option>
+      </select>
+    </div>
+    <div class="form-group"><label>電話</label><input type="text" id="a-phone" placeholder="選填"></div>
+    <div class="form-group"><label>備註</label><input type="text" id="a-note" placeholder="選填"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-add')">取消</button>
+      <button class="btn btn-primary" onclick="saveGuest()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 編輯 Modal -->
+<div class="modal-overlay" id="modal-edit">
+  <div class="modal">
+    <h3>編輯賓客</h3>
+    <input type="hidden" id="e-id">
+    <div class="form-group"><label>姓名 *</label><input type="text" id="e-name"></div>
+    <div class="form-group"><label>桌次</label>
+      <select id="e-table">
+        <option value="">待分配</option>
+        <?php foreach ($tableOpts as $t): ?>
+        <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="form-group"><label>關係</label>
+      <div style="display:flex;gap:8px">
+        <select id="e-relation-top" onchange="onRelationTopChange('e')" style="flex:1"></select>
+        <select id="e-relation-sub" style="flex:1"></select>
+      </div>
+    </div>
+    <div class="form-group"><label>出席人數</label><input type="number" id="e-count" min="1" max="20" value="1" style="width:100px"></div>
+    <div class="form-group"><label>活動類型</label>
+      <select id="e-event-type">
+        <option value="full">證婚＋晚宴</option>
+        <option value="dinner" selected>僅晚宴</option>
+      </select>
+    </div>
+    <div class="form-group"><label>餐點偏好</label>
+      <select id="e-meal" onchange="toggleMixedMeal('e', this.value)">
+        <option value="normal" selected>葷食</option>
+        <option value="vegetarian">素食</option>
+        <option value="mixed">葷素皆有</option>
+      </select>
+    </div>
+    <div class="form-group" id="e-meal-mix" style="display:none">
+      <label>葷素人數分配</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="number" id="e-meat" min="0" max="20" value="0" placeholder="葷" style="width:80px;text-align:center">
+        <span style="color:#8A7D6A;font-size:12px">葷／素</span>
+        <input type="number" id="e-veg" min="0" max="20" value="0" placeholder="素" style="width:80px;text-align:center">
+      </div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="e-baby-seat" onchange="toggleBabySeat('e', this.checked)" style="width:auto">需要嬰兒座椅</label>
+      <div id="e-baby-seat-wrap" style="display:none;margin-top:8px">
+        <input type="number" id="e-baby-seat-count" min="1" max="10" value="1" style="width:100px" placeholder="座椅張數">
+      </div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="e-mail-invite" onchange="toggleMailInvite('e', this.checked)" style="width:auto">需要寄送紙本喜帖</label>
+      <div id="e-mail-wrap" style="display:none;margin-top:8px">
+        <input type="text" id="e-mail-recipient" placeholder="收件人姓名" style="margin-bottom:8px">
+        <input type="text" id="e-mail-address" placeholder="寄送地址">
+      </div>
+    </div>
+    <div class="form-group"><label>RSVP 狀態</label>
+      <select id="e-status">
+        <option value="pending">待確認</option>
+        <option value="confirmed">已確認</option>
+        <option value="declined">婉拒</option>
+      </select>
+    </div>
+    <div class="form-group"><label>電話</label><input type="text" id="e-phone"></div>
+    <div class="form-group"><label>備註</label><input type="text" id="e-note"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-edit')">取消</button>
+      <button class="btn btn-primary" onclick="updateGuest()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CSRF = <?= json_encode(csrfToken()) ?>;
+const CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
+const statusLabel = {confirmed:'已確認', pending:'待確認', declined:'婉拒'};
+const statusBadge = {confirmed:'badge-green', pending:'badge-amber', declined:'badge-red'};
+const TABLE_LIST = <?= json_encode($tableOpts) ?>; // 篩選「桌次」選單用
+
+// 關係分類（跟誰有關／關係類別，與匯入頁共用同一份 whos 資料表）
+var whosTree = [];
+fetch('/wedding/api/guests_import.php?whos_tree=1')
+  .then(r => r.json())
+  .then(d => { if (d.ok) { whosTree = d.data; setRelationSelects('a', null); setRelationSelects('e', null); } });
+
+// ---- 列表篩選：主分類／次分類（關係多一層第三層），取代原本單一的「回覆狀態」下拉選單 ----
+let headcountList = null; // 延遲查詢，選到「人數」這個主分類才去抓目前實際出現過的人數
+
+function populateFilterSub() {
+  const main = document.getElementById('f-main').value;
+  const sub  = document.getElementById('f-sub');
+  const sub3 = document.getElementById('f-sub3');
+  sub.innerHTML = '';
+  sub3.innerHTML = '';
+  sub.style.display = 'none';
+  sub3.style.display = 'none';
+
+  if (main === 'status') {
+    sub.innerHTML = '<option value="confirmed">已確認</option><option value="pending">待確認</option><option value="declined">婉拒</option>';
+    sub.style.display = '';
+  } else if (main === 'table') {
+    sub.innerHTML = '<option value="">請選擇桌次</option><option value="none">尚未安排</option>' +
+      TABLE_LIST.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    sub.style.display = '';
+  } else if (main === 'relation') {
+    sub.innerHTML = '<option value="">請選擇「跟誰有關」</option>' +
+      whosTree.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('');
+    sub.style.display = '';
+  } else if (main === 'headcount') {
+    sub.innerHTML = '<option value="">請選擇人數</option>';
+    sub.style.display = '';
+    loadHeadcountOptions();
+  }
+}
+
+async function loadHeadcountOptions() {
+  if (headcountList === null) {
+    const res = await fetch('/wedding/api/guests.php?headcounts=1');
+    const data = await res.json();
+    headcountList = data.ok ? data.data : [];
+  }
+  const sub = document.getElementById('f-sub');
+  sub.innerHTML = '<option value="">請選擇人數</option>' + headcountList.map(n => `<option value="${n}">${n} 人</option>`).join('');
+}
+
+function onFilterMainChange() {
+  populateFilterSub();
+  loadGuests();
+}
+
+function onFilterSubChange() {
+  const main = document.getElementById('f-main').value;
+  const sub3 = document.getElementById('f-sub3');
+  if (main === 'relation') {
+    const topId = document.getElementById('f-sub').value;
+    const top = whosTree.find(t => String(t.id) === String(topId));
+    const children = top ? (top.children || []) : [];
+    sub3.innerHTML = '<option value="">全部（不限關係類別）</option>' + children.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('');
+    sub3.style.display = topId ? '' : 'none';
+  } else {
+    sub3.style.display = 'none';
+  }
+  loadGuests();
+}
+
+function renderRelationTopOptions(prefix, selectedId) {
+  var sel = document.getElementById(prefix + '-relation-top');
+  sel.innerHTML = '<option value="">請選擇</option>' + whosTree.map(function(t) {
+    return '<option value="' + t.id + '"' + (String(t.id) === String(selectedId) ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+  }).join('');
+}
+
+function renderRelationSubOptions(prefix, topId, selectedId) {
+  var top = whosTree.find(function(t) { return String(t.id) === String(topId); });
+  var children = top ? top.children : [];
+  var sel = document.getElementById(prefix + '-relation-sub');
+  sel.innerHTML = '<option value="">請選擇</option>' + children.map(function(c) {
+    return '<option value="' + c.id + '"' + (String(c.id) === String(selectedId) ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+  }).join('');
+}
+
+function onRelationTopChange(prefix) {
+  var topId = document.getElementById(prefix + '-relation-top').value;
+  renderRelationSubOptions(prefix, topId, null);
+}
+
+// relationTypeId：既有賓客的 whos 分類 leaf id（null／空值代表尚未分類，兩個選單都顯示「請選擇」）
+function setRelationSelects(prefix, relationTypeId) {
+  var topId = null, subId = null;
+  if (relationTypeId) {
+    for (var i = 0; i < whosTree.length; i++) {
+      var child = (whosTree[i].children || []).find(function(c) { return String(c.id) === String(relationTypeId); });
+      if (child) { topId = whosTree[i].id; subId = child.id; break; }
+    }
+  }
+  renderRelationTopOptions(prefix, topId);
+  renderRelationSubOptions(prefix, topId, subId);
+}
+
+async function api(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRF-Token': CSRF},
+    body: JSON.stringify({csrf: CSRF, ...body})
+  });
+  return res.json();
+}
+
+let selectMode = false;
+let selectedIds = new Set();
+let lastGuestIds = [];
+
+function toggleSelectMode() {
+  selectMode = !selectMode;
+  selectedIds.clear();
+  document.getElementById('select-toggle-btn').classList.toggle('active', selectMode);
+  loadGuests();
+}
+
+function exitSelectMode() {
+  selectMode = false;
+  selectedIds.clear();
+  document.getElementById('select-toggle-btn').classList.remove('active');
+  loadGuests();
+}
+
+function toggleRowSelect(id, cb) {
+  if (cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+  cb.closest('tr').classList.toggle('row-selected', cb.checked);
+  updateBulkBar();
+}
+
+function toggleSelectAll() {
+  const allSelected = lastGuestIds.length > 0 && lastGuestIds.every(id => selectedIds.has(id));
+  if (allSelected) selectedIds.clear();
+  else lastGuestIds.forEach(id => selectedIds.add(id));
+  loadGuests();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulk-bar');
+  document.getElementById('bulk-count').textContent = selectedIds.size;
+  bar.style.display = selectedIds.size > 0 ? 'flex' : 'none';
+}
+
+async function bulkDeleteGuests() {
+  if (!selectedIds.size) return;
+  if (!confirm(`確定要刪除這 ${selectedIds.size} 筆賓客資料嗎？此操作無法復原。`)) return;
+  const r = await api('/wedding/api/guests.php', { action: 'bulk_delete', ids: Array.from(selectedIds) });
+  if (r.ok) { exitSelectMode(); loadStats(); }
+  else alert(r.error);
+}
+
+async function loadStats() {
+  const res = await fetch('/wedding/api/guests.php?stats=1');
+  const data = await res.json();
+  if (!data.ok) return;
+  document.getElementById('stat-total').textContent = data.data.total;
+  document.getElementById('stat-confirmed').textContent = data.data.confirmed;
+  document.getElementById('stat-pending').textContent = data.data.pending;
+  document.getElementById('stat-headcount').textContent = data.data.headcount;
+}
+
+// 桌次欄位顯示：如果這筆賓客有部分或全部人數被指定去主桌（head_table_count > 0），
+// 要一併反映出來，不然賓客管理頁會看起來像完全沒有被安排座位（跟座位安排頁的「另N人在主桌」標籤用語一致）
+function tableDisplay(g) {
+  const headCount = parseInt(g.head_table_count) || 0;
+  const base = g.table_name || '待分配';
+  if (headCount <= 0) return esc(base);
+  const seatable = (parseInt(g.headcount) || 0) - headCount;
+  if (seatable <= 0) return '<span class="badge badge-purple"><i class="ti ti-crown"></i> 主桌</span>';
+  return esc(base) + ` <span class="badge badge-purple" style="margin-left:4px"><i class="ti ti-crown"></i> 另${headCount}人在主桌</span>`;
+}
+
+async function loadGuests() {
+  const q    = document.getElementById('q').value;
+  const main = document.getElementById('f-main').value;
+  const sub   = document.getElementById('f-sub').value;
+  const sub3  = document.getElementById('f-sub3').value;
+  const params = new URLSearchParams({ q, main, sub, sub2: sub3 });
+  const res = await fetch(`/wedding/api/guests.php?${params.toString()}`);
+  const data = await res.json();
+  if (!data.ok) return;
+  const tbody = document.getElementById('guest-tbody');
+  const colspan = selectMode ? 9 : 8;
+  const theadRow = document.getElementById('guest-thead-row');
+  const existingChk = theadRow.querySelector('.bulk-chk-th');
+  if (selectMode && !existingChk) {
+    const th = document.createElement('th');
+    th.className = 'bulk-chk-th';
+    th.style.width = '34px';
+    th.innerHTML = '<input type="checkbox" class="bulk-chk" onclick="toggleSelectAll()">';
+    theadRow.insertBefore(th, theadRow.firstChild);
+  } else if (!selectMode && existingChk) {
+    existingChk.remove();
+  }
+  lastGuestIds = data.data.map(g => g.id);
+  if (!data.data.length) {
+    tbody.innerHTML = `<tr><td colspan="${colspan}" style="text-align:center;color:#8A7D6A;padding:24px">沒有符合的賓客</td></tr>`;
+    updateBulkBar();
+    return;
+  }
+  tbody.innerHTML = data.data.map(g => {
+    const mealLabel = g.meal_pref === 'mixed' ? ('葷 ' + (g.meat_count||0) + ' 人／素 ' + (g.veg_count||0) + ' 人')
+      : (g.meal_pref === 'vegetarian' ? '素食' : '葷食');
+    const mailVal = g.mail_invite == 1
+      ? ('需要寄送' + (g.mail_recipient ? '　收件人：' + esc(g.mail_recipient) : '') + (g.mail_address ? '　地址：' + esc(g.mail_address) : ''))
+      : '不需要';
+    const checkinVal = g.checked_in == 1
+      ? '<span class="badge badge-green">已報到' + (g.checked_in_at ? '　' + fmtDT(g.checked_in_at) : '') + '</span>'
+      : '<span class="badge badge-gray">未到</span>';
+    const pairs = {
+      '電話': esc(g.phone || '—'),
+      '桌次': tableDisplay(g),
+      '關係': esc(g.relation || '—') + (g.not_in_list==1 ? '　<span class="badge badge-red">不在名單中</span>' : ''),
+      '活動類型': g.event_type === 'full' ? '<span class="badge badge-purple">證婚＋晚宴</span>' : '<span class="badge badge-gray">僅晚宴</span>',
+      '出席人數': (g.headcount || 1) + ' 人',
+      '餐點偏好': mealLabel,
+      '嬰兒座椅': g.baby_seat == 1 ? ((g.baby_seat_count||1) + ' 張') : '不需要',
+      '紙本喜帖': mailVal,
+      'RSVP 狀態': '<span class="badge ' + statusBadge[g.rsvp_status] + '">' + statusLabel[g.rsvp_status] + '</span>',
+      '現場報到': checkinVal,
+      '備註': esc(g.note || '—'),
+      '建立／回覆時間': g.created_at ? fmtDT(g.created_at) : '—',
+    };
+    const selected = selectedIds.has(g.id);
+    return `<tr${selected ? ' class="row-selected"' : ''}>
+    ${selectMode ? `<td style="text-align:center"><input type="checkbox" class="bulk-chk" ${selected ? 'checked' : ''} onchange="toggleRowSelect(${g.id}, this)"></td>` : ''}
+    <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : ''}</td>
+    <td class="col-secondary" style="text-align:center">${tableDisplay(g)}</td>
+    <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
+    <td class="col-secondary" style="text-align:center">${g.headcount || 1} 人</td>
+    <td class="col-secondary" style="text-align:center"><span class="badge ${statusBadge[g.rsvp_status]}">${statusLabel[g.rsvp_status]}</span></td>
+    <td class="col-secondary" style="text-align:center"><span class="badge ${g.checked_in=='1'?'badge-green':'badge-gray'}">${g.checked_in=='1'?'已報到':'未到'}</span></td>
+    <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
+    <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+      <button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>
+      ${CAN_EDIT ? `<button class="btn btn-sm" data-guest="${escAttr(JSON.stringify(g))}" onclick="openEdit(JSON.parse(this.dataset.guest))">編輯</button>
+      <button class="btn btn-sm btn-danger" onclick="delGuest(${g.id})">刪除</button>` : ''}
+    </div></td>
+  </tr>`;
+  }).join('');
+  updateBulkBar();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function fmtDT(s) {
+  var d = new Date(String(s).replace(' ', 'T'));
+  if (isNaN(d.getTime())) return esc(s);
+  var p = function(n){ return String(n).padStart(2,'0'); };
+  return (d.getMonth()+1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function toggleMixedMeal(prefix, val) {
+  document.getElementById(prefix + '-meal-mix').style.display = val === 'mixed' ? 'block' : 'none';
+}
+function toggleBabySeat(prefix, checked) {
+  document.getElementById(prefix + '-baby-seat-wrap').style.display = checked ? 'block' : 'none';
+}
+function toggleMailInvite(prefix, checked) {
+  document.getElementById(prefix + '-mail-wrap').style.display = checked ? 'block' : 'none';
+}
+
+function collectQuestionnaire(prefix) {
+  const count = parseInt(document.getElementById(prefix + '-count').value) || 1;
+  const meal  = document.getElementById(prefix + '-meal').value;
+  const meatCount = meal === 'mixed' ? (parseInt(document.getElementById(prefix + '-meat').value) || 0) : 0;
+  const vegCount  = meal === 'mixed' ? (parseInt(document.getElementById(prefix + '-veg').value)  || 0) : 0;
+  if (meal === 'mixed' && (meatCount + vegCount) !== count) {
+    alert('葷食和素食人數合計須等於出席人數（' + count + ' 人）');
+    return null;
+  }
+  const babySeat = document.getElementById(prefix + '-baby-seat').checked ? 1 : 0;
+  const babySeatCount = babySeat ? (parseInt(document.getElementById(prefix + '-baby-seat-count').value) || 1) : 0;
+  const mailInvite = document.getElementById(prefix + '-mail-invite').checked ? 1 : 0;
+  const mailRecipient = document.getElementById(prefix + '-mail-recipient').value.trim();
+  const mailAddress   = document.getElementById(prefix + '-mail-address').value.trim();
+  if (mailInvite && (!mailRecipient || !mailAddress)) {
+    alert('請填寫紙本喜帖的收件人與寄送地址');
+    return null;
+  }
+  return {
+    headcount: count,
+    event_type: document.getElementById(prefix + '-event-type').value,
+    meal_pref: meal,
+    meat_count: meatCount,
+    veg_count: vegCount,
+    baby_seat: babySeat,
+    baby_seat_count: babySeatCount,
+    mail_invite: mailInvite,
+    mail_recipient: mailInvite ? mailRecipient : '',
+    mail_address: mailInvite ? mailAddress : '',
+  };
+}
+
+function fillQuestionnaire(prefix, g) {
+  document.getElementById(prefix + '-count').value = g.headcount || 1;
+  document.getElementById(prefix + '-event-type').value = g.event_type || 'dinner';
+  document.getElementById(prefix + '-meal').value = g.meal_pref || 'normal';
+  document.getElementById(prefix + '-meat').value = g.meat_count || 0;
+  document.getElementById(prefix + '-veg').value = g.veg_count || 0;
+  toggleMixedMeal(prefix, g.meal_pref || 'normal');
+  document.getElementById(prefix + '-baby-seat').checked = g.baby_seat == '1';
+  document.getElementById(prefix + '-baby-seat-count').value = g.baby_seat_count || 1;
+  toggleBabySeat(prefix, g.baby_seat == '1');
+  document.getElementById(prefix + '-mail-invite').checked = g.mail_invite == '1';
+  document.getElementById(prefix + '-mail-recipient').value = g.mail_recipient || '';
+  document.getElementById(prefix + '-mail-address').value = g.mail_address || '';
+  toggleMailInvite(prefix, g.mail_invite == '1');
+}
+
+function resetQuestionnaire(prefix) {
+  fillQuestionnaire(prefix, {});
+  setRelationSelects(prefix, null);
+}
+
+// 每次打開「新增賓客」視窗前，先把整張表單（包含姓名、桌次、RSVP 狀態、電話、備註）都重設成空白／預設值，
+// 不管上次是存檔離開還是按取消離開，這次打開都一定是乾淨的，不會殘留上一筆賓客的資料
+function openAddGuestModal() {
+  document.getElementById('a-name').value = '';
+  document.getElementById('a-table').value = '';
+  document.getElementById('a-status').value = 'pending';
+  document.getElementById('a-phone').value = '';
+  document.getElementById('a-note').value = '';
+  resetQuestionnaire('a');
+  openModal('modal-add');
+}
+
+async function saveGuest() {
+  const name = document.getElementById('a-name').value.trim();
+  if (!name) { alert('請輸入姓名'); return; }
+  const q = collectQuestionnaire('a');
+  if (!q) return;
+  const r = await api('/wedding/api/guests.php', {
+    action:'create', name,
+    table_id: document.getElementById('a-table').value || null,
+    relation_type_id: document.getElementById('a-relation-sub').value || null,
+    rsvp_status: document.getElementById('a-status').value,
+    phone: document.getElementById('a-phone').value,
+    note: document.getElementById('a-note').value,
+    ...q,
+  });
+  if (r.ok) { closeModal('modal-add'); resetQuestionnaire('a'); loadGuests(); loadStats(); }
+  else alert(r.error);
+}
+
+function openEdit(g) {
+  document.getElementById('e-id').value = g.id;
+  document.getElementById('e-name').value = g.name;
+  document.getElementById('e-table').value = g.table_id || '';
+  setRelationSelects('e', g.relation_type_id || null);
+  document.getElementById('e-status').value = g.rsvp_status;
+  document.getElementById('e-phone').value = g.phone || '';
+  document.getElementById('e-note').value = g.note || '';
+  fillQuestionnaire('e', g);
+  openModal('modal-edit');
+}
+
+async function updateGuest() {
+  const name = document.getElementById('e-name').value.trim();
+  if (!name) { alert('請輸入姓名'); return; }
+  const q = collectQuestionnaire('e');
+  if (!q) return;
+  const r = await api('/wedding/api/guests.php', {
+    action:'update',
+    id: document.getElementById('e-id').value,
+    name,
+    table_id: document.getElementById('e-table').value || null,
+    relation_type_id: document.getElementById('e-relation-sub').value || null,
+    rsvp_status: document.getElementById('e-status').value,
+    phone: document.getElementById('e-phone').value,
+    note: document.getElementById('e-note').value,
+    ...q,
+  });
+  if (r.ok) { closeModal('modal-edit'); loadGuests(); loadStats(); }
+  else alert(r.error);
+}
+
+async function delGuest(id) {
+  if (!confirm('確定刪除此賓客？')) return;
+  const r = await api('/wedding/api/guests.php', {action:'delete', id});
+  if (r.ok) { loadGuests(); loadStats(); }
+  else alert(r.error);
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+loadGuests();
+</script>
+</div></div>
+</body></html>

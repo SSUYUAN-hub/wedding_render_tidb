@@ -1,0 +1,40 @@
+# 機密與本機設定
+.env
+.env.*
+!.env.example
+/secrets/
+*.pem
+*.key
+auth.json
+
+# 依賴（由 composer.lock 還原）
+/vendor/
+
+# 封存、備份、內部文件、資料匯出
+/_封存/
+/Render-TiDB移植計畫.md
+/修改執行討論紀錄.md
+/系統修補紀錄.md
+/*.sql
+/sql檔案/
+*.bak
+*.xlsx
+*.xls
+*.csv
+
+# 日誌、暫存、Session
+*.log
+/tmp/
+sess_*
+
+# 系統與編輯器
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# 網站未使用的圖片（使用者 2026-10-19 決定：只上傳系統會用到的圖片；本機檔案保留）
+/assets/icons/icon-32.png
+/assets/images/hero-archway.jpg
+/assets/停車場平面圖.jpg

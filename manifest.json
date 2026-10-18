@@ -1,0 +1,12 @@
+{
+  "name": "婚禮管理系統",
+  "short_name": "婚禮管理",
+  "start_url": "/wedding/index.php",
+  "display": "standalone",
+  "theme_color": "#9C7F52",
+  "background_color": "#F8F4EC",
+  "icons": [
+    { "src": "/wedding/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/wedding/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

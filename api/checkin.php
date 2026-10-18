@@ -1,0 +1,76 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/webpush.php';
+requireLogin();
+requirePermissionApi('checkin');
+$db  = getDB();
+$wid = currentWeddingId();
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    // 報到記錄
+    if (isset($_GET['log'])) {
+        $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+            FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+            WHERE g.wedding_id=? AND g.checked_in=1
+            ORDER BY g.checked_in_at DESC");
+        $stmt->execute([$wid]);
+        jsonOk($stmt->fetchAll());
+    }
+    // 統計
+    if (isset($_GET['stats'])) {
+        $stmt = $db->prepare("SELECT COUNT(*) AS total, SUM(checked_in=1) AS ci FROM guests WHERE wedding_id=?");
+        $stmt->execute([$wid]);
+        $r = $stmt->fetch();
+        jsonOk(['total'=>(int)$r['total'],'ci'=>(int)$r['ci']]);
+    }
+    // 用個人 QR code 的 token 查詢
+    if (isset($_GET['token'])) {
+        $token = trim($_GET['token']);
+        $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+            FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+            WHERE g.wedding_id=? AND g.checkin_token=? LIMIT 1");
+        $stmt->execute([$wid, $token]);
+        $guest = $stmt->fetch();
+        if (!$guest) jsonErr('查無此 QR code 對應的賓客資料');
+        jsonOk($guest);
+    }
+
+    // 搜尋
+    $q = '%'.trim($_GET['q'] ?? '').'%';
+    $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+        FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+        WHERE g.wedding_id=? AND g.name LIKE ?
+        ORDER BY g.name LIMIT 10");
+    $stmt->execute([$wid, $q]);
+    jsonOk($stmt->fetchAll());
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrf();
+    $body   = json_decode(file_get_contents('php://input'), true) ?? [];
+    $action = $body['action'] ?? '';
+    $id     = (int)($body['id'] ?? 0);
+    if (!$id) jsonErr('缺少 ID');
+
+    if ($action === 'checkin') {
+        $stmt = $db->prepare("UPDATE guests SET checked_in=1, checked_in_at=NOW() WHERE id=? AND wedding_id=?");
+        $stmt->execute([$id, $wid]);
+
+        // 如果這位賓客報到時還沒分配座位，通知有座位安排權限、且開啟過提醒的人；
+        // 要扣掉已經指定去主桌的人數，如果整組人都在主桌了就不算「還沒分配座位」
+        $g = $db->prepare("SELECT name, table_id, headcount, head_table_count FROM guests WHERE id=? AND wedding_id=?");
+        $g->execute([$id, $wid]);
+        $guest = $g->fetch();
+        if ($guest && $guest['table_id'] === null && ((int)$guest['headcount'] - (int)$guest['head_table_count']) > 0) {
+            wp_notify_seat_needed($db, $guest['name']);
+        }
+
+        jsonOk();
+    }
+    if ($action === 'undo') {
+        $stmt = $db->prepare("UPDATE guests SET checked_in=0, checked_in_at=NULL WHERE id=? AND wedding_id=?");
+        $stmt->execute([$id, $wid]);
+        jsonOk();
+    }
+    jsonErr('未知操作');
+}

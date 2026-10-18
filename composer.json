@@ -1,0 +1,16 @@
+{
+    "name": "lin/wedding",
+    "description": "婚禮管理系統",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "ext-curl": "*",
+        "ext-openssl": "*",
+        "ext-pdo_mysql": "*",
+        "vlucas/phpdotenv": "^5.6"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform-check": true
+    }
+}

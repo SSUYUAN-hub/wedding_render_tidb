@@ -1,0 +1,6 @@
+# 本機 XAMPP 額外防線：拒絕直接存取設定、依賴、工具與內部檔案
+# 正式環境另於階段三的 Docker／Apache 設定處理；本檔不作為唯一防護
+<FilesMatch "^(\.env.*|Dockerfile|composer\.(json|lock)|.*\.(md|pem|key|log|sql|bak|sh|Dockerfile))$">
+    Require all denied
+</FilesMatch>
+RedirectMatch 404 /(vendor|bin|tests|docker|deploy|secrets|_封存|sql檔案)(/|$)

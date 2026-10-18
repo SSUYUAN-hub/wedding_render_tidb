@@ -1,0 +1,47 @@
+# 婚禮系統執行映像（階段三）。本機與 Render 共用同一份。
+# 機密一律不寫入映像：執行時由環境變數（Render Environment／本機 --env-file）提供。
+FROM php:8.3.35-apache AS base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libzip-dev \
+ && docker-php-ext-install pdo_mysql zip \
+ && rm -rf /var/lib/apt/lists/*
+
+# 依 composer.lock 安裝相依套件（使用與執行階段相同的 PHP 8.3，不略過平台檢查）
+FROM base AS vendor
+COPY --from=composer:2.10.3 /usr/bin/composer /usr/bin/composer
+WORKDIR /build
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader \
+ && composer check-platform-reqs --no-dev
+
+FROM base
+ENV PORT=8080 \
+    SESSION_COOKIE_SECURE=1
+RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini
+COPY deploy/php.ini /usr/local/etc/php/conf.d/zz-wedding.ini
+COPY deploy/apache-wedding.conf /etc/apache2/conf-available/wedding.conf
+RUN a2enconf wedding \
+ && sed -i 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf \
+ && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' /etc/apache2/sites-available/000-default.conf \
+ && apache2ctl -t
+COPY deploy/entrypoint.sh /usr/local/bin/wedding-entrypoint
+RUN chmod 755 /usr/local/bin/wedding-entrypoint
+
+# 明確列出部署內容，不使用 COPY . .
+WORKDIR /var/www/html/wedding
+COPY --from=vendor /build/vendor ./vendor
+COPY index.php login.php logout.php register.php edit.php password.php first_setup.php rsvp-form.php rsvp_submit.php \
+     checkin_lookup.php checkin_lookup_submit.php healthz.php manifest.json sw.js ./
+COPY api/ ./api/
+COPY assets/ ./assets/
+COPY includes/ ./includes/
+COPY pages/ ./pages/
+COPY bin/ ./bin/
+# 程式檔屬 root、網站帳號（www-data）唯讀；Session 存於 /tmp（方案一）
+RUN chown -R root:root /var/www/html/wedding \
+ && find /var/www/html/wedding -type d -exec chmod 755 {} + \
+ && find /var/www/html/wedding -type f -exec chmod 644 {} +
+
+EXPOSE 8080
+ENTRYPOINT ["wedding-entrypoint"]
+CMD ["apache2-foreground"]
