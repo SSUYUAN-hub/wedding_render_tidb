@@ -49,8 +49,9 @@ function http(string $method, string $path, ?array $form = null, array $headers 
     $j = json_decode((string)$text, true);
     return ['status' => $st, 'json' => is_array($j) ? $j : null];
 }
-function match_(string $name, array $h = []): array { return http('GET', '/wedding/api/rsvp_match.php?name=' . rawurlencode($name), null, $h); }
 function phone(): string { return '09' . str_pad((string)random_int(0, 99999999), 8, '0', STR_PAD_LEFT); }
+// 2026-10-19：查姓名改 POST、帶電話（未指定時用隨機電話，等同「名單中沒有相同電話」）
+function match_(string $name, array $h = [], ?string $ph = null): array { return http('POST', '/wedding/api/rsvp_match.php', ['name' => $name, 'phone' => $ph ?? phone()], $h); }
 function submit(string $name, string $phone, int $id = 0, string $ticket = '', array $extra = [], array $h = []): array {
     $f = $extra + ['name' => $name, 'phone' => $phone, 'count' => '1', 'meal' => 'normal', 'event_type' => 'dinner'];   // $extra 優先
     if ($id) $f['matched_guest_id'] = (string)$id;
@@ -61,7 +62,8 @@ $isReload = fn (array $r) => ($r['ok'] ?? null) === false && ($r['reload'] ?? fa
 
 $run = bin2hex(random_bytes(4));
 echo "run id：{$run}\n";
-$N = ['one' => "T4B{$run}單", 'two' => "T4B{$run}雙", 'vic' => "T4B{$run}乙", 'none' => "T4B{$run}無", 'exp' => "T4B{$run}期"];
+$N = ['one' => "T4B{$run}單", 'two' => "T4B{$run}雙", 'vic' => "T4B{$run}乙", 'none' => "T4B{$run}無", 'exp' => "T4B{$run}期",
+      'ex' => "T4B{$run}精", 'by' => "T4B{$run}繞", 'al' => "T4B{$run}已", 'dp' => "T4B{$run}重", 'pz' => "T4B{$run}並"];
 $in = implode(',', array_fill(0, count($N), '?'));
 $c = $db->prepare("SELECT COUNT(*) FROM guests WHERE name IN ($in)"); $c->execute(array_values($N));
 if ((int)$c->fetchColumn() > 0) stop('預定的測試姓名已存在，未做任何變更');
@@ -101,6 +103,9 @@ register_shutdown_function(function () use ($cleanup) {
 try {
     $ins = $db->prepare("INSERT INTO guests (wedding_id, checkin_token, name, rsvp_status, not_in_list, note, headcount) VALUES (?, ?, ?, 'pending', 0, ?, 1)");
     $mk = function (string $n, string $note = '') use ($ins, $db): int { $ins->execute([WID, bin2hex(random_bytes(10)), $n, $note]); return (int)$db->lastInsertId(); };
+    $ins2 = $db->prepare("INSERT INTO guests (wedding_id, checkin_token, name, phone, rsvp_status, not_in_list, headcount) VALUES (?, ?, ?, ?, ?, ?, 1)");
+    $mk2 = function (string $n, ?string $ph, string $st = 'pending', int $nil = 0) use ($ins2, $db): int {
+        $ins2->execute([WID, bin2hex(random_bytes(10)), $n, $ph, $st, $nil]); return (int)$db->lastInsertId(); };
     $one = $mk($N['one']); $twoA = $mk($N['two']); $twoB = $mk($N['two']); $vic = $mk($N['vic']); $exp = $mk($N['exp']);
 
     // R11 比對回傳：名單欄位不變，另有 ticket
@@ -198,11 +203,14 @@ try {
         && wedding_origin_normalize('https://a.example:8443') === 'https://a.example:8443' && wedding_origin_normalize('null') === null
         && wedding_origin_normalize('http:///x') === null && wedding_origin_normalize('http://a b') === null);
 
-    // R16 完全沒有來源標頭（E2）：送出拒絕、查姓名放行
+    // R16 完全沒有來源標頭（E2）：送出拒絕；查姓名改 POST 後同樣拒絕（2026-10-19）
     $nh = submit($N['none'], phone(), 0, '', [], ['NO-ORIGIN']);
-    $gm = match_($N['two'], ['NO-ORIGIN']);   // 「雙」仍有一筆待回覆（「單」已在 R1 回覆，比對不會再列出）
+    $gm = match_($N['two'], ['NO-ORIGIN']);
+    $gs = match_($N['two'], ['Sec-Fetch-Site: same-origin', 'Origin: http://127.0.0.1:8080']);   // 「雙」仍有一筆待回覆
+    $gg = http('GET', '/wedding/api/rsvp_match.php?name=' . rawurlencode($N['two']));
     report('R16 送出時沒有來源標頭被拒且未寫入', $isReload($nh) && $count() === $n3);
-    report('R16 查姓名時沒有來源標頭仍正常回傳', ($gm['json']['ok'] ?? false) === true && count($gm['json']['data'] ?? []) === 1);
+    report('R16 查姓名：POST 缺來源資訊被拒、本站來源正常回傳', $isReload($gm['json'] ?? []) && ($gs['json']['ok'] ?? false) === true && count($gs['json']['data'] ?? []) === 1);
+    report('R16 查姓名：GET 回 405、不回名單', $gg['status'] === 405 && !isset($gg['json']['data']));
 
     // R17 備註 500 字可送出
     $e6 = submit($N['none'], phone(), 0, '', ['note' => str_repeat('字', 499) . "x"]);
@@ -241,6 +249,72 @@ try {
         $dups = count(array_filter($rv, fn ($x) => ($x['error'] ?? '') === '您已經填寫過了，如需修改請聯繫新人。'));
         report('R18 同一筆待回覆並行送出：只更新一次、另一個回已填寫過、未新增', $oks === 1 && $dups === 1
             && $row($vic)['rsvp_status'] === 'confirmed' && $row($vic)['phone'] === $pv && $count() === $n5);
+    }
+
+    // ===== 2026-10-19 判斷順序：已填寫 → 姓名＋電話精確對應 → 原本姓名比對 =====
+    $ALR = '您已經填寫過了，如需修改請聯繫新人。'; $DUP = '您的資料需要新人協助確認，請聯繫新人。';
+
+    // R19 多位同名待回覆、只有一位預填電話相符：自動對應這位（只回傳 1 筆），送出更新這位；重送提示已填寫
+    $pe = phone(); $exA = $mk2($N['ex'], $pe); $exB = $mk2($N['ex'], null); $exBb = $row($exB); $n6 = $count();
+    $mx = match_($N['ex'], [], $pe); $dx = $mx['json']['data'] ?? [];
+    report('R19 精確相符：查姓名只回傳該位（不進選擇頁）並附憑證', ($mx['json']['ok'] ?? false) === true && count($dx) === 1 && $dx[0]['id'] === $exA && is_string($mx['json']['ticket'] ?? null));
+    $r = submit($N['ex'], $pe, $exA, $mx['json']['ticket'] ?? '');
+    report('R19 預建待回覆且預填相同電話：第一次可完成、更新該位、另一位不變、未新增', ($r['ok'] ?? false) === true
+        && $row($exA)['rsvp_status'] === 'confirmed' && $row($exB) === $exBb && $count() === $n6);
+    $r = submit($N['ex'], $pe); $mx2 = match_($N['ex'], [], $pe);
+    report('R19 第二次（含選「以上都不是我」空 id）：查姓名與送出皆提示已填寫、不新增、另一位不變', ($r['error'] ?? '') === $ALR
+        && ($mx2['json']['error'] ?? '') === $ALR && !isset($mx2['json']['data']) && $row($exB) === $exBb && $count() === $n6);
+
+    // R20 嘗試繞過精確對應：送空 id、或帶其他同名者的 id（合法憑證）→ 後端仍只更新精確相符者
+    $pb = phone(); $byA = $mk2($N['by'], $pb); $byB = $mk2($N['by'], null); $byBb = $row($byB); $n7 = $count();
+    $mb = match_($N['by']);   // 不同電話 → 原本姓名比對：兩位都列出，憑證涵蓋兩位
+    $r = submit($N['by'], $pb, $byB, $mb['json']['ticket'] ?? '');
+    report('R20 帶其他同名者 id：改更新精確相符者、該同名者不變、未新增', ($r['ok'] ?? false) === true
+        && $row($byA)['rsvp_status'] === 'confirmed' && $row($byB) === $byBb && $count() === $n7);
+    $pb2 = phone(); $byC = $mk2($N['by'], $pb2); $n7b = $count();
+    $r = submit($N['by'], $pb2);   // 空 id
+    report('R20 送空 id：仍更新精確相符者、未新增名單外', ($r['ok'] ?? false) === true && $row($byC)['rsvp_status'] === 'confirmed'
+        && $row($byB) === $byBb && $count() === $n7b);
+
+    // R21 已回覆（confirmed）／不出席（declined）／名單外的相同姓名＋電話：即使另有同名待回覆也不寫入
+    $pa = phone(); $pd = phone(); $pn = phone();
+    $mk2($N['al'], $pa, 'confirmed'); $mk2($N['al'], $pd, 'declined'); $mk2($N['al'], $pn, 'pending', 1);
+    $alP = $mk2($N['al'], null); $alPb = $row($alP); $n8 = $count(); $allA = true;
+    foreach ([$pa, $pd, $pn] as $ph) {
+        $ma = match_($N['al'], [], $ph); $ra = submit($N['al'], $ph); $rb = submit($N['al'], $ph, $alP, (match_($N['al'])['json']['ticket'] ?? ''));
+        if (($ma['json']['error'] ?? '') !== $ALR || isset($ma['json']['data']) || ($ra['error'] ?? '') !== $ALR || ($rb['error'] ?? '') !== $ALR) $allA = false;
+    }
+    report('R21 已回覆／不出席／名單外者重送：查姓名與送出皆提示已填寫、同名待回覆者不變、未新增', $allA && $row($alP) === $alPb && $count() === $n8);
+
+    // R22 姓名＋電話都相同的預建待回覆 2 筆（資料重複）：請聯繫新人、不寫入
+    $pq = phone(); $dA = $mk2($N['dp'], $pq); $dB = $mk2($N['dp'], $pq); $dAb = $row($dA); $dBb = $row($dB); $n9 = $count();
+    $md = match_($N['dp'], [], $pq); $rd = submit($N['dp'], $pq); $rd2 = submit($N['dp'], $pq, $dA, (match_($N['dp'])['json']['ticket'] ?? ''));
+    report('R22 精確重複：查姓名與送出皆回請聯繫新人、兩筆不變、未新增', ($md['json']['error'] ?? '') === $DUP && !isset($md['json']['data'])
+        && ($rd['error'] ?? '') === $DUP && ($rd2['error'] ?? '') === $DUP && $row($dA) === $dAb && $row($dB) === $dBb && $count() === $n9);
+
+    // R23 同姓名但電話不同、沒有同名待回覆者：不當成已填寫，依原邏輯新增名單外
+    $mo = match_($N['one']); $ro = submit($N['one'], phone());
+    report('R23 同名不同電話（無待回覆者）：比對 0 筆、新增名單外一筆', ($mo['json']['data'] ?? null) === [] && ($ro['ok'] ?? false) === true && $count() === $n9 + 1);
+
+    // R24 查姓名的輸入檢查：電話格式錯誤／陣列 → 回錯誤訊息，不回名單、不發憑證
+    $mp = match_($N['two'], [], '0912');
+    $mq = http('POST', '/wedding/api/rsvp_match.php', ['name' => [$N['two']], 'phone' => phone()]);
+    report('R24 電話格式錯誤：回原格式錯誤訊息、無名單無憑證', ($mp['json']['ok'] ?? null) === false
+        && ($mp['json']['error'] ?? '') === '請輸入正確的手機號碼（09開頭，共10碼數字）' && !isset($mp['json']['data']) && !isset($mp['json']['ticket']));
+    report('R24 姓名為陣列：回格式錯誤、無名單', ($mq['json']['ok'] ?? null) === false && !isset($mq['json']['data']));
+
+    // R25 並行：同姓名＋電話兩次送出、各自帶不同同名者 id → 只一次成功、只更新精確相符者
+    if (function_exists('curl_multi_init')) {
+        $pz = phone(); $zA = $mk2($N['pz'], $pz); $zB = $mk2($N['pz'], null); $zBb = $row($zB); $n10 = $count();
+        $tz = match_($N['pz'])['json']['ticket'] ?? '';
+        $bz = ['name' => $N['pz'], 'phone' => $pz, 'count' => '1', 'meal' => 'normal', 'event_type' => 'dinner', 'matched_ticket' => $tz];
+        $rz = $par([$bz + ['matched_guest_id' => (string)$zA], $bz + ['matched_guest_id' => (string)$zB]]);
+        $oks = count(array_filter($rz, fn ($x) => ($x['ok'] ?? false) === true));
+        $als = count(array_filter($rz, fn ($x) => ($x['error'] ?? '') === $ALR));
+        report('R25 並行送出（不同同名 id）：只一次成功、另一個提示已填寫、只更新精確相符者、未新增', $oks === 1 && $als === 1
+            && $row($zA)['rsvp_status'] === 'confirmed' && $row($zB) === $zBb && $count() === $n10);
+    } else {
+        report('R25 並行送出（容器缺 curl 擴充，無法測試）', false);
     }
 } catch (Throwable $e) {
     report('執行過程未發生例外（' . get_class($e) . '）', false);

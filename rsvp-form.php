@@ -910,10 +910,13 @@ async function submitForm() {
   var matchFailed = false;   // 問題 1（2026-10-18）：查詢失敗時停在本頁、保留已填資料，不再當作 0 筆
   var matchErrMsg = '';
   try {
-    var mres = await fetch('/wedding/api/rsvp_match.php?name=' + encodeURIComponent(name));
+    var mfd = new FormData();   // 2026-10-19：改 POST 並帶電話（先擋已填寫、再對應姓名＋電話精確相符者）
+    mfd.append('name', name);
+    mfd.append('phone', phone);
+    var mres = await fetch('/wedding/api/rsvp_match.php', { method: 'POST', body: mfd });
     var mdata = await mres.json();
     if (mdata.reload) { alert(mdata.error); location.reload(); return; }
-    if (mres.status === 429 || mres.status === 503) matchErrMsg = mdata.error || '';   // 第 4c 批：限速／忙碌時顯示伺服器訊息，不當成查無此人
+    if (!mdata.ok && mdata.error) matchErrMsg = mdata.error;   // 已填寫／請聯繫新人／格式錯誤／限速／忙碌：顯示伺服器訊息，不當成查無此人
     if (!mres.ok || !mdata.ok) throw new Error('match');
     matches = mdata.data || [];
     currentTicket = mdata.ticket || '';
@@ -933,7 +936,7 @@ async function submitForm() {
 
   document.getElementById('h-matched-id').value = matches.length === 1 ? matches[0].id : '';
   document.getElementById('h-matched-ticket').value = matches.length === 1 ? currentTicket : '';
-  fillConfirmPage(name, phone, count, countOther, matches.length === 1 ? matches[0].relation_label : '');
+  fillConfirmPage(name, phone, count, countOther, '');   // 2026-10-19：1 筆自動對應，賓客沒有選擇，確認頁不顯示分類（對應與憑證照常保留）
 }
 
 function renderMatchPage(matches) {

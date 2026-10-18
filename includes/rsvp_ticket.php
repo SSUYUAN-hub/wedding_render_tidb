@@ -74,3 +74,27 @@ function rsvp_reload(string $msg): never {
     echo json_encode(['ok' => false, 'reload' => true, 'error' => $msg], JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+// RSVP 判斷順序（2026-10-19，使用者決定；查姓名與送出共用，送出端在交易＋婚禮資料列鎖內呼叫）
+// 1. already  ：同婚禮＋同姓名＋同完整電話，且為已回覆（含不出席）或名單外新增 → 已填寫，停止
+// 2. exact    ：同姓名＋同電話的預建待回覆賓客剛好 1 筆 → 直接對應這筆（不讓賓客另選、不新增）
+//    dup_exact：同姓名＋同電話的預建待回覆賓客 2 筆以上（後台資料重複）→ 請聯繫新人，不寫入
+// 3. name     ：以上皆無 → 原本的姓名比對（1 筆自動對應、多筆選擇、0 筆新增名單外）
+const RSVP_ALREADY_MSG = '您已經填寫過了，如需修改請聯繫新人。';
+const RSVP_DUP_MSG     = '您的資料需要新人協助確認，請聯繫新人。';
+const RSVP_PHONE_MSG   = '請輸入正確的手機號碼（09開頭，共10碼數字）';
+
+function rsvp_resolve(PDO $db, int $wid, string $name, string $phone): array {
+    $q = $db->prepare("SELECT id FROM guests WHERE wedding_id=? AND name=? AND phone=?
+        AND (rsvp_status <> 'pending' OR not_in_list = 1) LIMIT 1");
+    $q->execute([$wid, $name, $phone]);
+    if ($q->fetch()) return ['type' => 'already'];
+
+    $q = $db->prepare("SELECT id FROM guests WHERE wedding_id=? AND name=? AND phone=?
+        AND rsvp_status = 'pending' AND not_in_list = 0 ORDER BY id LIMIT 2");
+    $q->execute([$wid, $name, $phone]);
+    $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    if (count($ids) === 1) return ['type' => 'exact', 'id' => $ids[0]];
+    if (count($ids) > 1)   return ['type' => 'dup_exact'];
+    return ['type' => 'name'];
+}
