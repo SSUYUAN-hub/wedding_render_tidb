@@ -29,9 +29,47 @@ function rl_norm(string $s): string { return mb_strtolower(trim($s), 'UTF-8'); }
 
 // 來源 IP：RATE_LIMIT_IP_SOURCE=disabled 時回 null（IP 類規則略過）
 function rl_client_ip(): ?string {
-    if (rate_limit_ip_source() === 'disabled') return null;
+    $src = rate_limit_ip_source();
+    if ($src === 'disabled') return null;
+    if ($src === 'cf_connecting_ip') {
+        // 2026-10-19（使用者決定 Q1＝B、Q2＝C）：讀 Cloudflare 提供的 CF-Connecting-IP，只用於限速分組，不作身分或授權依據。
+        // 不讀 X-Forwarded-For、不退回連線位址（Render 內部代理）。缺失或無效 → 固定來源鍵 unknown，並寫節流警示。
+        $key = rl_ip_key((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+        if ($key === null) { rl_warn_source_missing(); return 'unknown'; }
+        return $key;
+    }
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
     return $ip === '' ? null : $ip;
+}
+
+// 單一 IP 字串 → 限速來源鍵：IPv4 原樣（標準寫法）；IPv4-mapped IPv6 → 對應 IPv4；IPv6 → 前 64 位元網段「xxxx::/64」。
+// 不接受清單、空白或其他格式（回 null）。
+function rl_ip_key(string $raw): ?string {
+    $raw = trim($raw);
+    if ($raw === '' || strlen($raw) > 64 || !filter_var($raw, FILTER_VALIDATE_IP)) return null;
+    $bin = @inet_pton($raw);
+    if ($bin === false) return null;
+    if (strlen($bin) === 16 && substr($bin, 0, 12) === str_repeat("\0", 10) . "\xff\xff") $bin = substr($bin, 12);
+    if (strlen($bin) === 4) return inet_ntop($bin);
+    return inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
+}
+
+// 來源標頭缺失／無效的警示：不含 IP；同一容器 10 分鐘最多一次（時間戳檔的讀寫在同一檔案鎖內）。警示失敗不影響請求。
+function rl_warn_source_missing(): void {
+    try {
+        $fp = @fopen(rl_dir() . '/warn_source_missing', 'c+');
+        if (!$fp) return;
+        if (flock($fp, LOCK_EX)) {
+            $last = (int)stream_get_contents($fp);
+            $now = rl_now();
+            if ($now - $last >= 600) {
+                ftruncate($fp, 0); rewind($fp); fwrite($fp, (string)$now); fflush($fp);
+                error_log('[wedding] 限速來源標頭缺失或無效：IP 類限制改以 unknown 共用計數（10 分鐘內不再重複提示）');
+            }
+            flock($fp, LOCK_UN);
+        }
+        fclose($fp);
+    } catch (Throwable) {}
 }
 
 function rl_dir(): string {

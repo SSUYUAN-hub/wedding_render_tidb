@@ -188,13 +188,13 @@ function app_origin(): string
     return $n;
 }
 
-// 限速用來源 IP 的取得方式（第 4c 批）：remote_addr／disabled。
+// 限速用來源 IP 的取得方式（第 4c 批）：remote_addr／cf_connecting_ip（2026-10-19）／disabled。
 // production 必須明確設定：Render 前方有代理，確認真實來源前應設 disabled（IP 類限制暫不生效）
 function rate_limit_ip_source(): string
 {
     return APP_ENV === 'production'
-        ? env_enum('RATE_LIMIT_IP_SOURCE', ['remote_addr', 'disabled'])
-        : env_enum('RATE_LIMIT_IP_SOURCE', ['remote_addr', 'disabled'], 'remote_addr');
+        ? env_enum('RATE_LIMIT_IP_SOURCE', ['remote_addr', 'cf_connecting_ip', 'disabled'])
+        : env_enum('RATE_LIMIT_IP_SOURCE', ['remote_addr', 'cf_connecting_ip', 'disabled'], 'remote_addr');
 }
 
 // ── 載入 ──

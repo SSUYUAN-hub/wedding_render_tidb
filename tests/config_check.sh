@@ -127,6 +127,7 @@ pre "T27 production 的 APP_ORIGIN 用 http" fail "必須是 https"          "${
 pre "T28 APP_ORIGIN 含路徑"              fail "APP_ORIGIN 格式"       "${SYS[@]}" APP_ORIGIN=https://wedding.example.com/wedding
 pre "T29 production 未設 RATE_LIMIT_IP_SOURCE" fail "缺少必要設定：RATE_LIMIT_IP_SOURCE" "${SYSNR[@]}"
 pre "T30 RATE_LIMIT_IP_SOURCE 非法值"     fail "RATE_LIMIT_IP_SOURCE 只能是" "${SYS[@]}" RATE_LIMIT_IP_SOURCE=xff
+pre "T31 RATE_LIMIT_IP_SOURCE=cf_connecting_ip 可通過" ok "讀值模式：系統" "${SYS[@]}" RATE_LIMIT_IP_SOURCE=cf_connecting_ip
 pre "T22 預檢來源列表不含任何值"         ok   "DB_PASS：檔案"             "${F[@]}"
 
 echo "----"; echo "通過 $PASS 項，失敗 $FAIL 項"

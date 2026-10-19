@@ -166,6 +166,29 @@ try {
     putenv('RATE_LIMIT_IP_SOURCE');
     report('U7 RATE_LIMIT_IP_SOURCE=disabled 時不取得 IP（IP 類規則略過）', $dis === null);
 
+    // U9～U11（2026-10-19）：RATE_LIMIT_IP_SOURCE=cf_connecting_ip（Q1＝B：IPv6 /64；Q2＝C：缺失／無效 → unknown＋節流警示）
+    putenv('RATE_LIMIT_IP_SOURCE=cf_connecting_ip'); $_SERVER['REMOTE_ADDR'] = '10.0.0.9';
+    $cf = function (?string $v): ?string { if ($v === null) unset($_SERVER['HTTP_CF_CONNECTING_IP']); else $_SERVER['HTTP_CF_CONNECTING_IP'] = $v; return rl_client_ip(); };
+    report('U9 IPv4 取標頭值、不取連線位址', $cf('203.0.113.7') === '203.0.113.7');
+    report('U9 IPv6 縮寫與完整寫法同鍵、同一 /64 同鍵',
+        $cf('2001:db8:1:2::5') === '2001:db8:1:2::/64' && $cf('2001:0db8:0001:0002:0000:0000:0000:0005') === '2001:db8:1:2::/64'
+        && $cf('2001:db8:1:2:aaaa:bbbb:cccc:dddd') === '2001:db8:1:2::/64');
+    report('U9 不同 /64 分鍵', $cf('2001:db8:1:3::5') === '2001:db8:1:3::/64');
+    report('U9 IPv4-mapped IPv6 與 IPv4 同鍵', $cf('::ffff:203.0.113.7') === '203.0.113.7');
+    $wf = RL_DIR . '/warn_source_missing'; @unlink($wf);
+    $t9 = 2000000000; rl_test_set_now($t9);
+    report('U10 缺失、清單、亂碼、空白 → unknown（不讀 XFF、不退回連線位址）',
+        $cf(null) === 'unknown' && $cf('203.0.113.7, 198.51.100.1') === 'unknown' && $cf('abc') === 'unknown' && $cf('') === 'unknown');
+    $w1 = @file_get_contents($wf);
+    rl_test_set_now($t9 + 599); $cf(null); $w2 = @file_get_contents($wf);
+    rl_test_set_now($t9 + 600); $cf(null); $w3 = @file_get_contents($wf);
+    report('U11 警示節流：10 分鐘內只記一次、滿 10 分鐘再記', $w1 === (string)$t9 && $w2 === (string)$t9 && $w3 === (string)($t9 + 600));
+    $pu = 'test_unknown_' . bin2hex(random_bytes(3));
+    for ($i = 0; $i < 5; $i++) { $tk = rl_begin($pu, $cf(null), 5, 600, 600); if ($tk['ok']) rl_finish($tk['tok'], true, false); }
+    report('U11 unknown 共用同一組計數：達門檻後被擋，有效 IP 不受影響', !rl_begin($pu, $cf(null), 5, 600, 600)['ok'] && rl_begin($pu, $cf('203.0.113.7'), 5, 600, 600)['ok']);
+    unset($GLOBALS['__rl_open']); rl_reset($pu, 'unknown'); rl_reset($pu, '203.0.113.7'); @unlink($wf);
+    unset($_SERVER['HTTP_CF_CONNECTING_IP']); putenv('RATE_LIMIT_IP_SOURCE'); rl_test_set_now($t0);
+
     rl_test_set_now(null);
     @chmod(RL_DIR, 0500);
     $threw = false;
