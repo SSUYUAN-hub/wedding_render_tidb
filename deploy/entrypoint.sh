@@ -1,6 +1,35 @@
 #!/bin/sh
 # 容器啟動前的設定預檢：設定錯誤時拒絕啟動（預檢只輸出分類與 OK 摘要，不輸出設定值）
 set -e
+# 2026-10-19（P2-2）：Render Secret File 只開放 root 與群組 1000 讀取，網頁執行身分 www-data 讀不到推播私鑰。
+# VAPID_PRIVATE_KEY_FILE 指向 /etc/secrets/ 底下時：只複製這一個檔案到 /run/wedding-secrets/
+# （目錄 root:www-data 750、檔案 root:www-data 640；不改來源權限），全部成功才把本次啟動的路徑改指向副本。
+# 推播開關與預檢共用 env_bool()：true 準備失敗 → 拒絕啟動；false 準備失敗 → 只警告、推播維持停用、網站照常啟動；
+# 開關或其他設定本身有誤 → 這裡不判斷，交由下方預檢拒絕。不輸出私鑰內容。
+case "${VAPID_PRIVATE_KEY_FILE:-}" in
+  /etc/secrets/*)
+    PK_SRC=$VAPID_PRIVATE_KEY_FILE
+    PK_DIR=/run/wedding-secrets
+    PK_DST=$PK_DIR/vapid_private.pem
+    PUSH_ON=$(php -r 'require "/var/www/html/wedding/includes/env.php"; echo env_bool("PUSH_ENABLED", false) ? "1" : "0";' 2>/dev/null) || PUSH_ON="?"
+    rm -f "$PK_DST" "$PK_DST.tmp"
+    if { [ -f "$PK_SRC" ] && [ -r "$PK_SRC" ] && [ -s "$PK_SRC" ] \
+         && (umask 077; mkdir -p "$PK_DIR") && chown root:www-data "$PK_DIR" && chmod 750 "$PK_DIR" \
+         && (umask 077; cp "$PK_SRC" "$PK_DST.tmp") && chown root:www-data "$PK_DST.tmp" && chmod 640 "$PK_DST.tmp" \
+         && mv -f "$PK_DST.tmp" "$PK_DST"; } 2>/dev/null; then
+        export VAPID_PRIVATE_KEY_FILE="$PK_DST"
+        echo "[wedding] 推播私鑰：已準備供網站讀取"
+    else
+        rm -f "$PK_DST" "$PK_DST.tmp"
+        if [ "$PUSH_ON" = 1 ]; then
+            echo "[wedding] 推播私鑰無法準備（PUSH_ENABLED=true），容器不啟動" >&2
+            exit 1
+        elif [ "$PUSH_ON" = 0 ]; then
+            echo "[wedding] 警告：推播私鑰無法準備；推播維持停用，網站照常啟動" >&2
+        fi
+    fi
+    ;;
+esac
 if ! php /var/www/html/wedding/bin/check_config.php; then
     echo "[wedding] 設定預檢失敗，容器不啟動" >&2
     exit 1
