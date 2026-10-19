@@ -35,6 +35,8 @@ if [ -n "${SITE_LOCK_HTPASSWD:-}" ]; then
     chmod 640 "$LOCK_HT"
     cat > "$LOCK_CONF" <<'LOCKEOF'
 <Location "/wedding">
+    # 2026-10-19：與原本 vendor／bin／includes／敏感副檔名的禁止規則「兩者都要通過」，帶測試帳密仍不能讀這些檔案
+    AuthMerging And
     AuthType Basic
     AuthName "Wedding test"
     AuthBasicProvider file
