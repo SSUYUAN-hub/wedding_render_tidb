@@ -23,6 +23,8 @@ COPY deploy/apache-wedding.conf /etc/apache2/conf-available/wedding.conf
 RUN a2enconf wedding \
  && sed -i 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf \
  && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' /etc/apache2/sites-available/000-default.conf \
+ && sed -i 's|<VirtualHost \*:${PORT}>|&\n\t# 本站對外網址（ServerName／UseCanonicalName），由 wedding-entrypoint 啟動時依 APP_ORIGIN 產生\n\tIncludeOptional /etc/apache2/wedding-origin.conf|' /etc/apache2/sites-available/000-default.conf \
+ && grep -q 'IncludeOptional /etc/apache2/wedding-origin.conf' /etc/apache2/sites-available/000-default.conf \
  && apache2ctl -t
 COPY deploy/entrypoint.sh /usr/local/bin/wedding-entrypoint
 RUN chmod 755 /usr/local/bin/wedding-entrypoint
