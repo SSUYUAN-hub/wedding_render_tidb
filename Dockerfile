@@ -25,6 +25,11 @@ RUN a2enconf wedding \
  && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' /etc/apache2/sites-available/000-default.conf \
  && sed -i 's|<VirtualHost \*:${PORT}>|&\n\t# 本站對外網址（ServerName／UseCanonicalName），由 wedding-entrypoint 啟動時依 APP_ORIGIN 產生\n\tIncludeOptional /etc/apache2/wedding-origin.conf|' /etc/apache2/sites-available/000-default.conf \
  && grep -q 'IncludeOptional /etc/apache2/wedding-origin.conf' /etc/apache2/sites-available/000-default.conf \
+ && sed -i 's|^\(\s*IncludeOptional /etc/apache2/wedding-origin.conf\)$|\1\n\t# 測試期間密碼鎖（D1），由 wedding-entrypoint 依 SITE_LOCK_HTPASSWD 產生；未設定時不存在\n\tIncludeOptional /etc/apache2/wedding-lock.conf|' /etc/apache2/sites-available/000-default.conf \
+ && grep -q 'IncludeOptional /etc/apache2/wedding-lock.conf' /etc/apache2/sites-available/000-default.conf \
+ && apache2ctl -M 2>/dev/null | grep -q 'auth_basic_module' \
+ && apache2ctl -M 2>/dev/null | grep -q 'authn_file_module' \
+ && apache2ctl -M 2>/dev/null | grep -q 'authz_user_module' \
  && sed -i 's|^\(\s*CustomLog .*\) combined$|\1 wedding_access|' /etc/apache2/sites-available/000-default.conf \
  && grep -q 'CustomLog .* wedding_access$' /etc/apache2/sites-available/000-default.conf \
  && ! grep -q 'CustomLog .* combined$' /etc/apache2/sites-available/000-default.conf \

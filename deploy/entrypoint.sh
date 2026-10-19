@@ -20,6 +20,33 @@ if ! php -r '
     echo "[wedding] 無法產生對外網址設定，容器不啟動" >&2
     exit 1
 fi
+# 2026-10-19（D1）：測試期間密碼鎖。SITE_LOCK_HTPASSWD 未設定或空白 → 不上鎖；
+# 有值則必須是「帳號:bcrypt 雜湊」，格式不符即拒絕啟動（不會默默不上鎖）。健康檢查不鎖。不輸出雜湊。
+LOCK_CONF=/etc/apache2/wedding-lock.conf
+LOCK_HT=/etc/apache2/wedding-lock.htpasswd
+rm -f "$LOCK_CONF" "$LOCK_HT"
+if [ -n "${SITE_LOCK_HTPASSWD:-}" ]; then
+    if ! php -r 'exit(preg_match("/^[A-Za-z0-9]{1,32}:\\$2[yb]\\$(0[4-9]|1[0-9])\\$[.\\/A-Za-z0-9]{53}$/", getenv("SITE_LOCK_HTPASSWD")) ? 0 : 1);'; then
+        echo "[wedding] SITE_LOCK_HTPASSWD 格式不正確（需為 帳號:bcrypt 雜湊），容器不啟動" >&2
+        exit 1
+    fi
+    printf '%s\n' "$SITE_LOCK_HTPASSWD" > "$LOCK_HT"
+    chown root:www-data "$LOCK_HT"
+    chmod 640 "$LOCK_HT"
+    cat > "$LOCK_CONF" <<'LOCKEOF'
+<Location "/wedding">
+    AuthType Basic
+    AuthName "Wedding test"
+    AuthBasicProvider file
+    AuthUserFile /etc/apache2/wedding-lock.htpasswd
+    Require valid-user
+</Location>
+<Location "/wedding/healthz.php">
+    Require all granted
+</Location>
+LOCKEOF
+    echo "[wedding] 測試密碼鎖：啟用（健康檢查除外）"
+fi
 if ! apache2ctl -t; then
     echo "[wedding] Apache 設定檢查失敗，容器不啟動" >&2
     exit 1
