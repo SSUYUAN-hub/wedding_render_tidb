@@ -53,8 +53,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$id) jsonErr('缺少 ID');
 
     if ($action === 'checkin') {
-        $stmt = $db->prepare("UPDATE guests SET checked_in=1, checked_in_at=NOW() WHERE id=? AND wedding_id=?");
+        // 2026-10-19（D3-F2）：只有「尚未報到」才成立；重複或同時掃碼不覆蓋報到時間、不重複提醒
+        $stmt = $db->prepare("UPDATE guests SET checked_in=1, checked_in_at=NOW() WHERE id=? AND wedding_id=? AND checked_in=0");
         $stmt->execute([$id, $wid]);
+        if ($stmt->rowCount() !== 1) {
+            $c = $db->prepare("SELECT checked_in FROM guests WHERE id=? AND wedding_id=?");
+            $c->execute([$id, $wid]);
+            $cur = $c->fetch();
+            if (!$cur) jsonErr('查無此賓客資料');
+            if ((int)$cur['checked_in'] === 1) {
+                http_response_code(409);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => false, 'already' => true, 'error' => '此賓客已完成報到'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            jsonErr('系統忙碌，請稍後再試');
+        }
 
         // 如果這位賓客報到時還沒分配座位，通知有座位安排權限、且開啟過提醒的人；
         // 要扣掉已經指定去主桌的人數，如果整組人都在主桌了就不算「還沒分配座位」

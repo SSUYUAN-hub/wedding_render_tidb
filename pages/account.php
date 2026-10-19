@@ -173,6 +173,7 @@ let actingId = null;
 let notifiedThisLoad = false;
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escQ(s){ return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }   // 2026-10-19（D3-F3）：放進 HTML 屬性時連引號一起跳脫
 function groupById(id){ return groups.find(function(g){ return g.id == id; }); }
 function openModal(id){ document.getElementById(id).classList.add('open'); }
 
@@ -429,7 +430,7 @@ function renderPermTable(){
       ? '<div class="perm-group-cell">' + esc(g.name) +
         '<span class="perm-lock" title="固定組別，無法刪除或改名">&#128274;</span>' +
         '<span class="saved-flag" id="saved-' + g.id + '">已儲存</span></div>'
-      : '<div class="perm-group-cell"><input type="text" class="group-name-input" value="' + esc(g.name) + '" ' +
+      : '<div class="perm-group-cell"><input type="text" class="group-name-input" value="' + escQ(g.name) + '" ' +
         'onchange="renameGroup(' + g.id + ', this)" title="點擊可修改組別名稱">' +
         '<span class="saved-flag" id="saved-' + g.id + '">已儲存</span></div>';
     const delBtn = '<button class="del-group-btn" ' + (g.is_locked == 1 ? 'disabled' : '') +

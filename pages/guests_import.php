@@ -45,7 +45,7 @@ require_once __DIR__ . '/../includes/layout.php';
       </div>
       <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>姓名</th><th>電話</th><th>人數</th><th style="min-width:140px">跟誰有關</th><th style="min-width:140px">關係類別</th><th>備註</th></tr></thead>
+        <thead><tr><th>姓名</th><th>電話</th><th style="text-align:center">人數</th><th style="min-width:140px">跟誰有關</th><th style="min-width:140px">關係類別</th><th>備註</th></tr></thead>
         <tbody id="import-tbody"></tbody>
       </table>
       </div>
@@ -57,7 +57,7 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><!-- 2026-10-19（D3-F4）：0.18.5 → 官方 CDN 0.20.3（修正 CVE-2023-30533、CVE-2024-22363） -->
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
 var whosTree = [];

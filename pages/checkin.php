@@ -133,7 +133,7 @@ async function searchCheckin() {
 async function doCheckin(id) {
   const r = await api({action:'checkin', id});
   if (r.ok) { loadLog(); updateStats(); searchCheckin(); searchManual(); }
-  else alert(r.error);
+  else { alert(r.error); if (r.already) { loadLog(); updateStats(); searchCheckin(); searchManual(); } }   // 2026-10-19：已報到時一併更新畫面
 }
 
 async function undoCheckin(id) {
@@ -270,7 +270,8 @@ async function onScanSuccess(decodedText) {
 async function doScanCheckin() {
   if (!scanGuestId) return;
   const r = await api({action:'checkin', id: scanGuestId});
-  if (r.ok) {
+  if (r.ok || r.already) {   // 2026-10-19：已報到時按鈕同樣顯示「已報到」並更新畫面
+    if (r.already) alert(r.error);
     document.getElementById('scan-checkin-btn').textContent = '已報到';
     document.getElementById('scan-checkin-btn').disabled = true;
     loadLog(); updateStats(); searchCheckin(); searchManual();
