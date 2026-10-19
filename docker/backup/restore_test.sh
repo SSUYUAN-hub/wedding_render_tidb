@@ -3,8 +3,9 @@
 # 掛載：/cnf=private\tidb（唯讀）、/sql=專案 docker（唯讀）、/bk=本次備份資料夾 private\backup_tidb\YYYYMMDD_HHMM
 # 用法：
 #   sh /sql/backup/restore_test.sh prod     匯出完成後馬上執行：對正式庫 wedding 只做查詢，產生 /bk/prod_check.txt
-#   sh /sql/backup/restore_test.sh restore  下載完成後執行（需已有 prod_check.txt）：
-#                                           檔案檢查 → 還原到 wedding_restoretest → 產生 /bk/restore_check.txt
+#   sh /sql/backup/restore_test.sh restore <檔案總數>
+#                                           下載完成後執行（需已有 prod_check.txt）：檔案檢查 → 還原到 wedding_restoretest → 產生 /bk/restore_check.txt
+#                                           <檔案總數>＝ticloud 下載時顯示的「There are N files」的 N（含建庫檔），不可自行數本機檔案推算
 # 安全：
 #   - 正式庫只在 prod 模式被查詢（SELECT），沒有任何寫入。
 #   - restore 模式：管理連線只建立空的 wedding_restoretest 與臨時帳號；所有備份 SQL 都用臨時帳號執行，
@@ -36,7 +37,9 @@ if [ "$MODE" = prod ]; then
   echo "正式庫核對結果已寫入 prod_check.txt（$(wc -l < /bk/prod_check.txt) 行）"
   exit 0
 fi
-[ "$MODE" = restore ] || { echo "用法：prod 或 restore"; exit 2; }
+[ "$MODE" = restore ] || { echo "用法：prod 或 restore <檔案總數>"; exit 2; }
+EXPECT=${2:-}
+case "$EXPECT" in ''|*[!0-9]*|0*) echo "缺少或不正確的檔案總數（請填 ticloud 下載時顯示的檔案數，正整數）"; exit 2;; esac
 [ -s /bk/prod_check.txt ] || { echo "缺少 prod_check.txt：請先在匯出完成時執行 prod 模式"; exit 2; }
 for f in restore_check.txt file_list.txt restore_error.log; do [ -e "/bk/$f" ] && { echo "已存在 $f，未做任何變更"; exit 3; }; done
 E=/bk/restore_error.log
@@ -44,6 +47,8 @@ E=/bk/restore_error.log
 # ---- 1. 檔案檢查（只輸出檔名、大小、有無 USE／CREATE DATABASE；不建立任何東西）----
 find /bk -type f -name '*.sql' | sort > /tmp/files
 [ -s /tmp/files ] || { echo "找不到任何 .sql 備份檔，停止"; exit 4; }
+FOUND=$(wc -l < /tmp/files | tr -d ' ')
+[ "$FOUND" -eq "$EXPECT" ] || { echo "檔案數不符：官方 $EXPECT 個，資料夾內 $FOUND 個 .sql；未建立任何東西"; exit 5; }
 BAD=0
 : > /tmp/list
 while IFS= read -r f; do
@@ -58,11 +63,8 @@ while IFS= read -r f; do
 done < /tmp/files
 for t in $TABLES; do
   grep -qx ".*/wedding\.$t-schema\.sql" /tmp/files || { echo "缺少結構檔：$t"; BAD=1; }
-  i=0   # 分片序號需從 0 連續
-  for n in $(sed -n "s#.*/wedding\.$t\.\([0-9]*\)\.sql\$#\1#p" /tmp/files | sort -n); do
-    [ "$(expr "$n" + 0)" -eq "$i" ] || { echo "分片不連續：$t"; BAD=1; break; }
-    i=$((i + 1))
-  done
+  # 資料檔數（TiDB Cloud 檔號規則未公開，例如 0000000010000，不檢查序號；完整性以官方檔案總數＋還原後指紋核對）
+  i=$(grep -cE "/wedding\.$t\.[0-9]+\.sql\$" /tmp/files || true)
   # 資料檔是否必要：系統必有資料的表一律必要；其他表依 prod_check.txt 的筆數（匯出完成時讀取，非同一瞬間）
   pn=$(awk -F'\t' -v t="$t" '$1==t {print $2}' /bk/prod_check.txt)
   case "$pn" in ''|*[!0-9]*) echo "prod_check.txt 找不到 $t 的筆數"; BAD=1; pn=0;; esac
