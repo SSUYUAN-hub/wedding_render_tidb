@@ -5,6 +5,63 @@ requirePermissionApi('seats');
 $db  = getDB();
 $wid = currentWeddingId();
 
+// ---- N4（2026-10-20）：座位指派共用的鎖定與容量計算 ----
+// 鎖定順序一律「先桌次、再賓客」，同類依 id 由小到大，避免兩個交易互相等待。
+// 容量規則與原本相同：佔位＝SUM(headcount − head_table_count)；嬰兒座椅以整桌合計計算懲罰（第一張不佔位，第二張起每張多佔 1 位）。
+
+// 鎖定這場婚禮的指定桌次，回傳 id => row（不存在的不會出現在結果裡）
+function seats_lock_tables(PDO $db, int $wid, array $tids): array {
+    $tids = array_values(array_unique(array_map('intval', $tids)));
+    sort($tids);
+    if (!$tids) return [];
+    $in = implode(',', array_fill(0, count($tids), '?'));
+    $st = $db->prepare("SELECT id, name, capacity, is_head_table FROM tables_setup WHERE wedding_id=? AND id IN ($in) ORDER BY id FOR UPDATE");
+    $st->execute([$wid, ...$tids]);
+    $out = [];
+    foreach ($st->fetchAll() as $r) $out[(int)$r['id']] = $r;
+    return $out;
+}
+
+// 鎖定這場婚禮的指定賓客，回傳 id => row
+function seats_lock_guests(PDO $db, int $wid, array $gids): array {
+    $gids = array_values(array_unique(array_map('intval', $gids)));
+    sort($gids);
+    if (!$gids) return [];
+    $in = implode(',', array_fill(0, count($gids), '?'));
+    $st = $db->prepare("SELECT id, name, table_id, rsvp_status, headcount, head_table_count, baby_seat, baby_seat_count
+        FROM guests WHERE wedding_id=? AND id IN ($in) ORDER BY id FOR UPDATE");
+    $st->execute([$wid, ...$gids]);
+    $out = [];
+    foreach ($st->fetchAll() as $r) $out[(int)$r['id']] = $r;
+    return $out;
+}
+
+function seats_guest_seatable(array $g): int { return max(0, (int)$g['headcount'] - (int)$g['head_table_count']); }
+function seats_guest_baby(array $g): int { return ((int)$g['baby_seat'] === 1) ? (int)$g['baby_seat_count'] : 0; }   // 與桌位合計（SUM baby_seat_count）同一算法
+
+// 某桌目前的佔位人數與嬰兒座椅張數（可排除指定賓客，例如重新指派的本人）
+function seats_table_load(PDO $db, int $wid, int $tid, array $excludeIds = []): array {
+    $sql = "SELECT COALESCE(SUM(headcount - head_table_count),0) AS filled,
+                   COALESCE(SUM(CASE WHEN baby_seat=1 THEN baby_seat_count ELSE 0 END),0) AS baby
+            FROM guests WHERE wedding_id=? AND table_id=?";
+    $params = [$wid, $tid];
+    if ($excludeIds) {
+        $sql .= " AND id NOT IN (" . implode(',', array_fill(0, count($excludeIds), '?')) . ")";
+        array_push($params, ...array_map('intval', $excludeIds));
+    }
+    $st = $db->prepare($sql);
+    $st->execute($params);
+    $r = $st->fetch();
+    return ['filled' => (int)$r['filled'], 'baby' => (int)$r['baby']];
+}
+
+// 交易中途結束：先回復交易再回傳錯誤
+function seats_abort(PDO $db, string $msg, int $code = 400, mixed $data = null): never {
+    if ($db->inTransaction()) $db->rollBack();
+    jsonErr($msg, $code, $data);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     // 已報到但尚未分配座位的賓客（座位安排頁的到場通知用）；
@@ -42,6 +99,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             WHERE g.wedding_id=? AND g.head_table_count = 0 AND g.name LIKE ? ORDER BY g.name LIMIT 20");
         $stmt->execute([$wid, $q]);
         jsonOk($stmt->fetchAll());
+    }
+
+    // N4：關係分類樹（跟誰有關／關係類別），給指派視窗的下拉選單用；座位權限即可讀，不需賓客管理權限
+    if (isset($_GET['whos_tree'])) {
+        $rows = $db->query("SELECT id, types, main_id FROM whos ORDER BY main_id, sort_order, id")->fetchAll();
+        $byParent = [];
+        foreach ($rows as $r) $byParent[(int)$r['main_id']][] = $r;
+        $tree = [];
+        foreach (($byParent[0] ?? []) as $top) {
+            $children = [];
+            foreach (($byParent[(int)$top['id']] ?? []) as $c) $children[] = ['id' => (int)$c['id'], 'label' => $c['types']];
+            $tree[] = ['id' => (int)$top['id'], 'label' => $top['types'], 'children' => $children];
+        }
+        jsonOk($tree);
+    }
+
+    // N4：指派視窗的候選名單（只用在新的多選視窗；舊的 unassigned 查詢保留不動）
+    // 固定條件：同婚禮、尚未排桌、扣掉主桌人數後仍有人數；預設只列已確認，include_pending=1 加列待確認；婉拒一律不列
+    // 有輸入姓名（q）時不限關係；否則依 rel_top（空白＝所有關係、跟誰有關 id，或 none＝未分類）＋ rel_sub（關係類別 id，空＝全部）篩選
+    // N5（2026-10-21）：mode=head＝指定主桌的候選名單（只限最高權限）：條件改為 head_table_count=0，
+    // 不限是否已排在別桌（同一筆可一部分坐主桌、其餘留原桌），並回傳目前所在桌名；狀態篩選與一般桌相同
+    if (isset($_GET['candidates'])) {
+        $headMode = ($_GET['mode'] ?? '') === 'head';
+        if ($headMode) requireAdminApi();
+        $q      = trim((string)($_GET['q'] ?? ''));
+        $relTop = (string)($_GET['rel_top'] ?? '');
+        $relSub = (string)($_GET['rel_sub'] ?? '');
+        $offset = max(0, (int)($_GET['offset'] ?? 0));
+        $limit  = 30;
+        $statuses = !empty($_GET['include_pending']) ? ['confirmed', 'pending'] : ['confirmed'];
+
+        $where  = ($headMode
+                    ? "g.wedding_id=? AND g.head_table_count = 0 AND g.headcount > 0"
+                    : "g.wedding_id=? AND g.table_id IS NULL AND (g.headcount - g.head_table_count) > 0")
+                . " AND g.rsvp_status IN (" . implode(',', array_fill(0, count($statuses), '?')) . ")";
+        $params = [$wid, ...$statuses];
+        if ($q !== '') {
+            $where .= " AND g.name LIKE ?";
+            $params[] = '%' . $q . '%';
+        } elseif ($relTop === 'none') {
+            $where .= " AND g.relation_type_id IS NULL";
+        } elseif (ctype_digit($relTop)) {
+            if (ctype_digit($relSub)) {
+                $where .= " AND g.relation_type_id = ?";
+                $params[] = (int)$relSub;
+            } else {
+                $where .= " AND g.relation_type_id IN (SELECT id FROM whos WHERE main_id = ?)";
+                $params[] = (int)$relTop;
+            }
+        } elseif ($relTop !== '') {
+            jsonOk(['total' => 0, 'rows' => []]);   // 不認得的關係參數：不列
+        }   // rel_top 空白＝所有關係（使用者 2026-10-21 決定：一開視窗就列出全部尚未排桌者）
+
+        $cnt = $db->prepare("SELECT COUNT(*) FROM guests g WHERE $where");
+        $cnt->execute($params);
+        $total = (int)$cnt->fetchColumn();
+
+        $st = $db->prepare("SELECT g.id, g.name, g.relation, g.rsvp_status, g.headcount, g.head_table_count,
+                   (g.headcount - g.head_table_count) AS seatable_headcount, g.baby_seat, g.baby_seat_count,
+                   t.name AS table_name
+            FROM guests g LEFT JOIN tables_setup t ON t.id = g.table_id AND t.wedding_id = g.wedding_id
+            WHERE $where ORDER BY g.name, g.id LIMIT $limit OFFSET $offset");
+        $st->execute($params);
+        jsonOk(['total' => $total, 'rows' => $st->fetchAll()]);
     }
 
     // 未分配座位的賓客（搜尋）：扣掉主桌人數後還有剩餘才列出
@@ -246,48 +367,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         jsonOk();
     }
 
+    // 單筆指派（座位頁單筆、待分配名單、報到後指派共用）：
+    // 保留原本能力——可以把已排在別桌的賓客直接改排到這一桌（容量計算排除本人）。
+    // N4（2026-10-20）：改為交易＋鎖定（先鎖原桌與新桌，再鎖賓客），避免與多選加入或另一位管理者同時搶同一桌剩位。
     if ($action === 'assign') {
         $gid = (int)($body['guest_id'] ?? 0);
         $tid = (int)($body['table_id'] ?? 0);
         if (!$gid || !$tid) jsonErr('資料不完整');
 
-        // 取得桌位容量，主桌完全鎖死，不能透過一般指派功能加人
-        $cap = $db->prepare("SELECT capacity, is_head_table FROM tables_setup WHERE id=? AND wedding_id=?");
-        $cap->execute([$tid, $wid]);
-        $tableRow = $cap->fetch();
-        if (!$tableRow) jsonErr('找不到這個桌次', 404);
-        if ((int)$tableRow['is_head_table'] === 1) {
-            jsonErr('主桌只能透過「指定主桌賓客」功能安排，請改用主桌的指定功能');
+        // 先不鎖讀一次目前所在桌次，才能決定要鎖哪幾桌
+        $pre = $db->prepare("SELECT table_id FROM guests WHERE id=? AND wedding_id=?");
+        $pre->execute([$gid, $wid]);
+        $preRow = $pre->fetch();
+        if (!$preRow) jsonErr('找不到這位賓客', 404);
+        $oldTid = $preRow['table_id'] !== null ? (int)$preRow['table_id'] : null;
+
+        try {
+            $db->beginTransaction();
+            $tables = seats_lock_tables($db, $wid, $oldTid ? [$tid, $oldTid] : [$tid]);
+            $tableRow = $tables[$tid] ?? null;
+            if (!$tableRow) seats_abort($db, '找不到這個桌次', 404);
+            // 主桌完全鎖死，不能透過一般指派功能加人
+            if ((int)$tableRow['is_head_table'] === 1) {
+                seats_abort($db, '主桌只能透過「指定主桌賓客」功能安排，請改用主桌的指定功能');
+            }
+            $guests = seats_lock_guests($db, $wid, [$gid]);
+            $guestRow = $guests[$gid] ?? null;
+            if (!$guestRow) seats_abort($db, '找不到這位賓客', 404);
+            $nowTid = $guestRow['table_id'] !== null ? (int)$guestRow['table_id'] : null;
+            if ($nowTid !== $oldTid) seats_abort($db, '這位賓客的座位剛被變更，請重新整理後再試', 409);
+
+            // headcount 要扣掉已經指定去主桌的人數，剩下才是這次要安排進一般桌次的人數
+            $capacity  = (int)$tableRow['capacity'];
+            $headcount = seats_guest_seatable($guestRow);
+            // 目前桌位已佔位數與已有的嬰兒座椅數（排除這位賓客本身，避免重新指派時重複計算）
+            $load = seats_table_load($db, $wid, $tid, [$gid]);
+            $totalBabySeats = $load['baby'] + seats_guest_baby($guestRow);
+            // 容量本身不變，嬰兒座椅的佔位懲罰算進「已占用」那一邊
+            $effectiveFilled = $load['filled'] + babySeatPenalty($totalBabySeats);
+            if ($effectiveFilled + $headcount > $capacity) {
+                seats_abort($db, "此桌剩餘 " . ($capacity - $effectiveFilled) . " 個位置，該賓客需要 {$headcount} 個位置，座位不足");
+            }
+
+            $stmt = $db->prepare("UPDATE guests SET table_id=? WHERE id=? AND wedding_id=?");
+            $stmt->execute([$tid, $gid, $wid]);
+            $db->commit();
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            wedding_log('SEATS_ASSIGN', $e);
+            jsonErr('座位資料剛被變更，請重新整理後再試', 409);
         }
-        $capacity = (int)$tableRow['capacity'];
-
-        // 取得賓客 headcount 與嬰兒座椅資訊；headcount 要扣掉已經指定去主桌的人數，
-        // 剩下才是這次要安排進一般桌次的人數
-        $gc = $db->prepare("SELECT headcount, head_table_count, baby_seat, baby_seat_count FROM guests WHERE id=? AND wedding_id=?");
-        $gc->execute([$gid, $wid]);
-        $guestRow  = $gc->fetch();
-        $headcount = max(0, (int)($guestRow['headcount'] ?? 0) - (int)($guestRow['head_table_count'] ?? 0));
-        $guestBabySeats = ((int)($guestRow['baby_seat'] ?? 0) === 1) ? (int)($guestRow['baby_seat_count'] ?? 1) : 0;
-
-        // 目前桌位已佔位數（SUM headcount - head_table_count）與已有的嬰兒座椅數（排除這位賓客本身，避免重新指派時重複計算）
-        $filled = $db->prepare("SELECT COALESCE(SUM(headcount - head_table_count),0) FROM guests WHERE table_id=? AND id<>?");
-        $filled->execute([$tid, $gid]);
-        $filledCount = (int)$filled->fetchColumn();
-
-        $existingBaby = $db->prepare("SELECT COALESCE(SUM(CASE WHEN baby_seat=1 THEN baby_seat_count ELSE 0 END),0) FROM guests WHERE table_id=? AND id<>?");
-        $existingBaby->execute([$tid, $gid]);
-        $totalBabySeats = (int)$existingBaby->fetchColumn() + $guestBabySeats;
-
-        // 容量本身不變，嬰兒座椅的佔位懲罰算進「已占用」那一邊
-        $effectiveFilled = $filledCount + babySeatPenalty($totalBabySeats);
-
-        if ($effectiveFilled + $headcount > $capacity) {
-            jsonErr("此桌剩餘 " . ($capacity - $effectiveFilled) . " 個位置，該賓客需要 {$headcount} 個位置，座位不足");
-        }
-
-        $stmt = $db->prepare("UPDATE guests SET table_id=? WHERE id=? AND wedding_id=?");
-        $stmt->execute([$tid, $gid, $wid]);
         jsonOk();
+    }
+
+    // N4：多選一次加入同一桌（已選名單確認後送出）。整批成功或整批不做：
+    // 任一位已被安排、狀態不符、人數為 0，或全部加總超過容量，就整批不寫並回傳原因（problems 列出有問題的賓客）。
+    if ($action === 'bulk_assign') {
+        $tid = (int)($body['table_id'] ?? 0);
+        $ids = sanitizeIdList($body['guest_ids'] ?? []);
+        if (!$tid) jsonErr('資料不完整');
+        if (!$ids) jsonErr('沒有選取任何賓客');
+        if (count($ids) > 200) jsonErr('一次最多加入 200 組');
+
+        try {
+            $db->beginTransaction();
+            $tables = seats_lock_tables($db, $wid, [$tid]);
+            $tableRow = $tables[$tid] ?? null;
+            if (!$tableRow) seats_abort($db, '找不到這個桌次', 404);
+            if ((int)$tableRow['is_head_table'] === 1) {
+                seats_abort($db, '主桌只能透過「指定主桌賓客」功能安排，請改用主桌的指定功能');
+            }
+            $guests = seats_lock_guests($db, $wid, $ids);
+
+            $problems = [];
+            $need = 0; $baby = 0;
+            foreach ($ids as $gid) {
+                $g = $guests[$gid] ?? null;
+                if (!$g) { $problems[] = ['id' => $gid, 'name' => '', 'reason' => '找不到這位賓客']; continue; }
+                $reason = null;
+                if ($g['table_id'] !== null)                                   $reason = '已被安排到其他桌';
+                elseif (!in_array($g['rsvp_status'], ['confirmed', 'pending'], true)) $reason = '回覆狀態不能安排';
+                elseif (seats_guest_seatable($g) <= 0)                         $reason = '已全部安排在主桌';
+                if ($reason) { $problems[] = ['id' => $gid, 'name' => $g['name'], 'reason' => $reason]; continue; }
+                $need += seats_guest_seatable($g);
+                $baby += seats_guest_baby($g);
+            }
+            if ($problems) seats_abort($db, '已選名單中有賓客目前不能加入，請移出後再確認', 409, ['problems' => $problems]);
+
+            $capacity = (int)$tableRow['capacity'];
+            $load = seats_table_load($db, $wid, $tid);
+            $effectiveFilled = $load['filled'] + babySeatPenalty($load['baby'] + $baby);
+            if ($effectiveFilled + $need > $capacity) {
+                $remainNow = $capacity - $load['filled'] - babySeatPenalty($load['baby']);
+                $required  = $need + babySeatPenalty($load['baby'] + $baby) - babySeatPenalty($load['baby']);
+                seats_abort($db, "此桌目前剩 {$remainNow} 位，已選名單需要 {$required} 位，座位不足", 409,
+                    ['remaining' => $remainNow, 'required' => $required]);
+            }
+
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $up = $db->prepare("UPDATE guests SET table_id=? WHERE wedding_id=? AND table_id IS NULL AND id IN ($in)");
+            $up->execute([$tid, $wid, ...$ids]);
+            if ($up->rowCount() !== count($ids)) seats_abort($db, '座位資料剛被變更，請重新整理後再試', 409);
+            $db->commit();
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            wedding_log('SEATS_BULK_ASSIGN', $e);
+            jsonErr('座位資料剛被變更，請重新整理後再試', 409);
+        }
+        jsonOk(['assigned' => count($ids)]);
     }
 
     // ---- 主桌相關（以下動作都限最高權限；主桌本身是固定配置，由資料庫 migration 自動建立，
@@ -302,30 +489,100 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$gid) jsonErr('缺少賓客 ID');
         if ($count < 1) jsonErr('人數至少 1 人');
 
-        $headTable = $db->prepare("SELECT id, capacity FROM tables_setup WHERE wedding_id=? AND is_head_table=1");
-        $headTable->execute([$wid]);
-        $headTableRow = $headTable->fetch();
-        if (!$headTableRow) jsonErr('尚未設定主桌');
+        // N5（2026-10-21）：改為交易＋先鎖主桌、再鎖賓客，避免與多選指定同時超過主桌容量；規則不變
+        try {
+            $db->beginTransaction();
+            $headTable = $db->prepare("SELECT id, capacity FROM tables_setup WHERE wedding_id=? AND is_head_table=1 FOR UPDATE");
+            $headTable->execute([$wid]);
+            $headTableRow = $headTable->fetch();
+            if (!$headTableRow) seats_abort($db, '尚未設定主桌');
 
-        $g = $db->prepare("SELECT headcount, head_table_count FROM guests WHERE id=? AND wedding_id=?");
-        $g->execute([$gid, $wid]);
-        $guestRow = $g->fetch();
-        if (!$guestRow) jsonErr('找不到這位賓客', 404);
-        $headcount = (int)$guestRow['headcount'];
-        if ($count > $headcount) jsonErr("這筆賓客人數只有 {$headcount} 人，不能指定 {$count} 人坐主桌");
+            $guests = seats_lock_guests($db, $wid, [$gid]);
+            $guestRow = $guests[$gid] ?? null;
+            if (!$guestRow) seats_abort($db, '找不到這位賓客', 404);
+            $headcount = (int)$guestRow['headcount'];
+            if ($count > $headcount) seats_abort($db, "這筆賓客人數只有 {$headcount} 人，不能指定 {$count} 人坐主桌");
 
-        // 主桌目前已用的人數（不含這筆賓客自己原本的指定，待會用新的 count 取代，避免算兩次）
-        $used = $db->prepare("SELECT COALESCE(SUM(head_table_count),0) FROM guests WHERE wedding_id=? AND id<>?");
-        $used->execute([$wid, $gid]);
-        $usedOthers = (int)$used->fetchColumn();
+            // 主桌目前已用的人數（不含這筆賓客自己原本的指定，待會用新的 count 取代，避免算兩次）
+            $used = $db->prepare("SELECT COALESCE(SUM(head_table_count),0) FROM guests WHERE wedding_id=? AND id<>?");
+            $used->execute([$wid, $gid]);
+            $usedOthers = (int)$used->fetchColumn();
 
-        if (2 + $usedOthers + $count > (int)$headTableRow['capacity']) {
-            $remaining = max(0, (int)$headTableRow['capacity'] - 2 - $usedOthers);
-            jsonErr("主桌剩餘位置不足（還可容納 {$remaining} 人）");
+            if (2 + $usedOthers + $count > (int)$headTableRow['capacity']) {
+                $remaining = max(0, (int)$headTableRow['capacity'] - 2 - $usedOthers);
+                seats_abort($db, "主桌剩餘位置不足（還可容納 {$remaining} 人）");
+            }
+
+            $db->prepare("UPDATE guests SET head_table_count=? WHERE id=? AND wedding_id=?")->execute([$count, $gid, $wid]);
+            $db->commit();
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            wedding_log('SEATS_HEAD_ASSIGN', $e);
+            jsonErr('座位資料剛被變更，請重新整理後再試', 409);
         }
-
-        $db->prepare("UPDATE guests SET head_table_count=? WHERE id=? AND wedding_id=?")->execute([$count, $gid, $wid]);
         jsonOk(['head_table_count' => $count, 'seatable_headcount' => $headcount - $count]);
+    }
+
+    // N5（2026-10-21）：多選一次指定主桌（只限最高權限）。items＝[{guest_id, count}]，count 為這筆坐主桌的人數（1～該筆人數）。
+    // 整批成功或整批不做：任一位已指定過主桌、狀態不符、人數不合，或合計超過主桌容量（新郎新娘固定 2 位＋所有主桌人數），就整批不寫。
+    if ($action === 'bulk_head_assign') {
+        requireAdminApi();
+        $items = $body['items'] ?? [];
+        if (!is_array($items) || !$items) jsonErr('沒有選取任何賓客');
+        if (count($items) > 200) jsonErr('一次最多指定 200 組');
+        $counts = [];
+        foreach ($items as $it) {
+            $gid = (int)($it['guest_id'] ?? 0);
+            $cnt = (int)($it['count'] ?? 0);
+            if ($gid <= 0) jsonErr('資料不完整');
+            if (isset($counts[$gid])) jsonErr('同一位賓客重複出現');
+            $counts[$gid] = $cnt;
+        }
+        $ids = array_keys($counts);
+
+        try {
+            $db->beginTransaction();
+            $headTable = $db->prepare("SELECT id, capacity FROM tables_setup WHERE wedding_id=? AND is_head_table=1 FOR UPDATE");
+            $headTable->execute([$wid]);
+            $headTableRow = $headTable->fetch();
+            if (!$headTableRow) seats_abort($db, '尚未設定主桌');
+            $guests = seats_lock_guests($db, $wid, $ids);
+
+            $problems = [];
+            $need = 0;
+            foreach ($ids as $gid) {
+                $g = $guests[$gid] ?? null;
+                if (!$g) { $problems[] = ['id' => $gid, 'name' => '', 'reason' => '找不到這位賓客']; continue; }
+                $cnt = $counts[$gid];
+                $reason = null;
+                if ((int)$g['head_table_count'] !== 0)                         $reason = '已經指定過主桌';
+                elseif (!in_array($g['rsvp_status'], ['confirmed', 'pending'], true)) $reason = '回覆狀態不能安排';
+                elseif ($cnt < 1 || $cnt > (int)$g['headcount'])               $reason = '坐主桌人數需在 1～' . (int)$g['headcount'] . ' 人之間';
+                if ($reason) { $problems[] = ['id' => $gid, 'name' => $g['name'], 'reason' => $reason]; continue; }
+                $need += $cnt;
+            }
+            if ($problems) seats_abort($db, '已選名單中有賓客目前不能指定，請修正或移出後再確認', 409, ['problems' => $problems]);
+
+            $used = $db->prepare("SELECT COALESCE(SUM(head_table_count),0) FROM guests WHERE wedding_id=?");
+            $used->execute([$wid]);
+            $remainNow = (int)$headTableRow['capacity'] - 2 - (int)$used->fetchColumn();
+            if ($need > $remainNow) {
+                seats_abort($db, "主桌目前剩 " . max(0, $remainNow) . " 位，已選名單需要 {$need} 位，座位不足", 409,
+                    ['remaining' => max(0, $remainNow), 'required' => $need]);
+            }
+
+            $up = $db->prepare("UPDATE guests SET head_table_count=? WHERE id=? AND wedding_id=? AND head_table_count=0");
+            foreach ($ids as $gid) {
+                $up->execute([$counts[$gid], $gid, $wid]);
+                if ($up->rowCount() !== 1) seats_abort($db, '座位資料剛被變更，請重新整理後再試', 409);
+            }
+            $db->commit();
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            wedding_log('SEATS_BULK_HEAD', $e);
+            jsonErr('座位資料剛被變更，請重新整理後再試', 409);
+        }
+        jsonOk(['assigned' => count($ids)]);
     }
 
     // 把某位賓客從主桌移除（人數歸零，回到一般的待分配/原桌狀態）

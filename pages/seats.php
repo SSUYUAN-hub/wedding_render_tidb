@@ -101,16 +101,90 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
 </div>
 
-<!-- 指派賓客 Modal -->
+<!-- 指派賓客 Modal（N4 2026-10-20：關係篩選＋已選名單，一次加入多組） -->
+<style>
+.as2-modal{width:920px;max-width:95vw;max-height:92vh;display:flex;flex-direction:column}
+.as2-body{display:flex;gap:20px;min-height:0;flex:1}
+.as2-left{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.as2-row{display:flex;gap:8px}
+.as2-row select{flex:1;min-width:0}
+.as2-left select,.as2-left input[type=text]{padding:8px 10px;border:.5px solid #D9C6A5;border-radius:8px;font-size:13px;font-family:inherit;color:#3D362E;background:#fff;outline:none}
+.as2-left select:disabled{background:#FAF6EE;color:#74695C}
+.as2-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#5E544A}
+.as2-tools label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.as2-tools input{width:16px;height:16px;margin:0;accent-color:#9C7F52}
+.as2-list{border:.5px solid #E6DCC8;border-radius:10px;overflow-y:auto;min-height:120px;max-height:46vh}
+.as2-item{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:.5px solid #E6DCC8;cursor:pointer}
+.as2-item:last-child{border-bottom:none}
+.as2-item.on{background:#FFFBF3}
+.as2-item.off{cursor:not-allowed;color:#74695C}
+.as2-item input{width:18px;height:18px;margin:0;accent-color:#9C7F52;flex:none}
+.as2-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.as2-name b{font-weight:500}
+.as2-sub{font-size:11px;color:#74695C}
+.as2-empty{padding:16px;color:#74695C;font-size:13px;text-align:center}
+.as2-more{align-self:center}
+.as2-cart{width:320px;flex:none;display:flex;flex-direction:column;gap:10px;background:#FAF6EE;border:.5px solid #E6DCC8;border-radius:10px;padding:14px;min-height:0}
+.as2-cart-head{display:flex;justify-content:space-between;align-items:center}
+.as2-cart-list{flex:1;min-height:60px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.as2-ci{display:flex;align-items:center;gap:8px;padding:9px 10px;background:#fff;border-radius:8px;border:.5px solid #E6DCC8}
+.as2-ci.bad{border-color:#E3AB8E;background:#FFF6F2}
+.as2-ci .why{font-size:11px;color:#B23A22}
+.as2-cap{padding:10px 12px;background:#F3E9D4;border-radius:8px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.as2-cap.over{background:#FBEAE3}
+.as2-cap .l2{display:flex;justify-content:space-between;font-size:12px;color:#5E544A;gap:8px}
+.as2-cap .err{font-size:12px;color:#B23A22}
+.as2-back,.as2-mbar{display:none}
+.as2-tip{display:flex;align-items:flex-start;gap:6px;font-size:13px;color:#776c5b;line-height:1.5}
+.as2-tip-m{display:none}
+.as2-cap details{font-size:12px;color:#776c5b}
+.as2-cap summary{cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.as2-cap details p{margin:4px 0 0;line-height:1.5}
+@media (max-width:720px){
+  .as2-body{display:block;overflow-y:auto}
+  .as2-cart{display:none;width:auto}
+  .as2-modal.show-cart .as2-left{display:none}
+  .as2-modal.show-cart .as2-cart{display:flex}
+  .as2-modal.show-cart .as2-mbar{display:none}
+  .as2-back{display:inline-flex}
+  .as2-tip-d{display:none}
+  .as2-tip-m{display:inline}
+  .as2-mbar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-top:10px;background:#FAF6EE;border:.5px solid #E6DCC8;border-radius:10px}
+  .as2-list{max-height:none}
+}
+</style>
 <div class="modal-overlay" id="modal-assign">
-  <div class="modal">
+  <div class="modal as2-modal" id="as2-modal">
     <h3 id="assign-title">指派賓客到此桌</h3>
-    <div class="form-group">
-      <label>搜尋賓客</label>
-      <input type="text" id="assign-q" placeholder="輸入姓名..." oninput="searchAssign()">
+    <div class="as2-body">
+      <div class="as2-left">
+        <div class="as2-row">
+          <select id="as2-top" aria-label="跟誰有關" onchange="as2TopChanged()"></select>
+          <select id="as2-sub" aria-label="關係類別" onchange="as2Reload()"></select>
+        </div>
+        <input type="text" id="as2-q" aria-label="搜尋姓名" placeholder="或輸入姓名（跨所有關係）" oninput="as2QueryInput()">
+        <div class="as2-tip"><i class="ti ti-info-circle" aria-hidden="true"></i><span class="as2-tip-d">勾選加入右側名單，切換篩選仍會保留。</span><span class="as2-tip-m">勾選加入已選名單，切換篩選仍會保留。</span></div>
+        <div class="as2-tools">
+          <label><input type="checkbox" id="as2-all" onchange="as2ToggleAll(this.checked)">全選</label>
+          <span id="as2-count"></span>
+          <label><input type="checkbox" id="as2-pending" onchange="as2Reload()">也顯示待確認</label>
+        </div>
+        <div class="as2-list" id="as2-list"></div>
+        <button type="button" class="btn btn-sm as2-more" id="as2-more" style="display:none" onclick="as2LoadMore()"></button>
+      </div>
+      <div class="as2-cart">
+        <button type="button" class="btn btn-sm as2-back" onclick="as2ShowCart(false)">‹ 繼續選擇</button>
+        <div class="as2-cart-head"><strong style="font-weight:600;font-size:14px">已選名單</strong><span id="as2-cart-count" style="font-size:12px;color:#5E544A"></span></div>
+        <div class="as2-cart-list" id="as2-cart-list"></div>
+        <div class="as2-cap" id="as2-cap"></div>
+        <button type="button" class="btn btn-primary" id="as2-confirm" style="justify-content:center;min-height:40px" onclick="as2Confirm()">確認加入此桌</button>
+      </div>
     </div>
-    <div id="assign-results" style="max-height:280px;overflow-y:auto"></div>
-    <div class="modal-footer"><button class="btn" onclick="closeModal('modal-assign')">關閉</button></div>
+    <div class="as2-mbar" id="as2-mbar">
+      <div style="flex:1;display:flex;flex-direction:column;gap:2px"><span id="as2-mbar-main" style="font-weight:500"></span><span id="as2-mbar-sub" style="font-size:12px;color:#5E544A"></span></div>
+      <button type="button" class="btn btn-primary" onclick="as2ShowCart(true)">查看已選</button>
+    </div>
+    <div class="modal-footer"><button class="btn" onclick="as2Close()">關閉</button></div>
   </div>
 </div>
 
@@ -127,18 +201,7 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
 </div>
 
-<!-- 指定主桌賓客 Modal -->
-<div class="modal-overlay" id="modal-head-table-search">
-  <div class="modal">
-    <h3><i class="ti ti-crown" style="color:#C9A24A"></i> 指定主桌賓客</h3>
-    <div class="form-group">
-      <label>搜尋賓客</label>
-      <input type="text" id="head-search-q" placeholder="輸入姓名..." oninput="searchHeadTableGuests()">
-    </div>
-    <div id="head-search-results" style="max-height:280px;overflow-y:auto"></div>
-    <div class="modal-footer"><button class="btn" onclick="closeModal('modal-head-table-search')">關閉</button></div>
-  </div>
-</div>
+<!-- 指定主桌賓客：N5（2026-10-21）改用與一般桌相同的指派視窗（modal-assign，as2Mode=head） -->
 
 <!-- 調整主桌人數 Modal -->
 <div class="modal-overlay" id="modal-head-table-edit">
@@ -387,16 +450,16 @@ function renderHeadTableBodyHtml(tableId, guests) {
   const rows = guests.map(function(g){
     return `<div class="seated-item">
       <span style="flex:1">${esc(g.name)}<span class="head-count-chip"><i class="ti ti-crown"></i> 主桌 ${g.head_table_count} 人</span></span>
-      <span>
+      ${IS_ADMIN ? `<span>
         <i class="ti ti-pencil head-mini-icon" title="調整人數" onclick="openHeadTableEdit(${g.id}, '${esc(g.name)}', ${g.head_table_count}, ${g.headcount})"></i>
         <i class="ti ti-x head-mini-icon danger" title="移出主桌" onclick="removeHeadTableGuest(${g.id})"></i>
-      </span>
+      </span>` : ''}
     </div>`;
   }).join('');
   return `<div class="pinned-row"><i class="ti ti-crown crown-icon"></i> 新郎<span class="pinned-fixed">固定座位</span></div>`
     + `<div class="pinned-row"><i class="ti ti-crown crown-icon"></i> 新娘<span class="pinned-fixed">固定座位</span></div>`
     + rows
-    + `<div style="padding:10px 14px"><button class="btn btn-sm btn-primary" onclick="openHeadTableSearch(${tableId})"><i class="ti ti-user-plus"></i> 指定主桌賓客</button></div>`;
+    + (IS_ADMIN ? `<div style="padding:10px 14px"><button class="btn btn-sm btn-primary" onclick="openHeadTableSearch(${tableId})"><i class="ti ti-user-plus"></i> 指定主桌賓客</button></div>` : '');   // 只有最高權限可指定（N5，後端同樣限制）
 }
 
 function toggleSeatedSelect(tableId, guestId, cb) {
@@ -468,10 +531,9 @@ function openAssignForTable(id, name, capacity, filled, babySeats) {
   activeCapacity  = capacity;
   activeFilled    = filled;
   activeBabySeats = babySeats || 0;
+  as2Mode = 'table';
   document.getElementById('assign-title').textContent = '指派賓客到 ' + name;
-  document.getElementById('assign-q').value = '';
-  document.getElementById('assign-results').innerHTML = '';
-  openModal('modal-assign');
+  as2Open();
 }
 
 function pickTableForPending(id, name, capacity, filled, babySeats) {
@@ -531,56 +593,275 @@ async function doJoin() {
   alert(`已將「${assignedName}」加入 ${activeTableName}`);
 }
 
-async function searchAssign() {
-  const q   = document.getElementById('assign-q').value.trim();
-  if (!q) { document.getElementById('assign-results').innerHTML = ''; return; }
-  const res  = await fetch(`/wedding/api/seats.php?unassigned=1&q=${encodeURIComponent(q)}`);
-  const data = await res.json();
-  if (!data.ok) return;
+// ---- N4 指派視窗：關係篩選＋已選名單（一次加入多組）----
+// 容量規則與後端相同：佔位＝人數−主桌人數；嬰兒座椅以整桌合計計算（第一張不佔位，第二張起每張多佔 1 位）。
+// 後端 bulk_assign 會在交易中重新計算，畫面只是預覽；整批成功才寫入。
+let as2Tree = null;           // 關係分類樹（第一次開視窗時載入）
+let as2Rows = [];             // 目前列表顯示的候選賓客
+let as2Total = 0;
+let as2Cart = new Map();      // 已選名單：id → 賓客資料
+let as2Bad = new Map();       // 送出失敗時有問題的賓客：id → 原因
+let as2Seq = 0;               // 忽略過期的查詢回應
+let as2QTimer = null;
+let as2Mode = 'table';        // 'table'＝一般桌、'head'＝指定主桌（N5）
+let as2HeadCount = new Map(); // 主桌模式：id → 坐主桌人數（預設 1）
 
-  document.getElementById('assign-results').innerHTML = data.data.length
-    ? data.data.map(g => {
-        const gSeatable     = seatableOf(g);
-        const gBaby        = g.baby_seat == '1' ? (parseInt(g.baby_seat_count) || 1) : 0;
-        const hypEffFilled = activeFilled + babySeatPenalty(activeBabySeats + gBaby);
-        const remaining    = activeCapacity - hypEffFilled;
-        const canFit = gSeatable <= remaining;
-        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:.5px solid #E6DCC8">
-          <div>
-            <strong style="font-weight:500">${esc(g.name)}</strong>
-            <span class="badge badge-purple" style="margin-left:8px">${gSeatable} 人</span>
-            ${!canFit ? '<span style="font-size:11px;color:#B23A22;margin-left:6px">位置不足</span>' : ''}
-          </div>
-          ${canFit
-            ? `<button class="btn btn-sm btn-primary" onclick="assign(${g.id})">指派</button>`
-            : `<button class="btn btn-sm" disabled style="opacity:.4;cursor:not-allowed">無法指派</button>`
-          }
-        </div>`;
-      }).join('')
-    : '<div style="padding:12px;color:#8A7D6A;font-size:13px">找不到未分配的賓客</div>';
+function as2Baby(g){ return g.baby_seat == '1' ? (parseInt(g.baby_seat_count) || 0) : 0; }
+function as2RemainNow(){
+  if (as2Mode === 'head') return activeCapacity - activeFilled;   // 主桌的 filled 已含新郎新娘 2 位與所有主桌人數
+  return activeCapacity - activeFilled - babySeatPenalty(activeBabySeats);
+}
+// 加入一批賓客後「額外」需要的座位（人數＋新增的嬰兒座椅懲罰；桌上原有的懲罰已算在目前剩餘裡，不重複扣）
+function as2Required(people, baby){
+  if (as2Mode === 'head') return people;   // 主桌不套用嬰兒座椅佔位規則（原設計）
+  return people + babySeatPenalty(activeBabySeats + baby) - babySeatPenalty(activeBabySeats);
+}
+function as2Fits(g){
+  if (as2Mode === 'head') return as2RemainNow() >= 1;   // 至少能坐 1 人才可選
+  return as2Required(seatableOf(g), as2Baby(g)) <= as2RemainNow();
+}
+function as2People(g){ return as2Mode === 'head' ? (as2HeadCount.get(Number(g.id)) || 1) : seatableOf(g); }
+
+async function as2Open(){
+  as2Cart = new Map(); as2Bad = new Map(); as2HeadCount = new Map(); as2Rows = []; as2Total = 0;
+  document.getElementById('as2-modal').classList.remove('show-cart');
+  document.getElementById('as2-q').value = '';
+  document.getElementById('as2-pending').checked = false;
+  openModal('modal-assign');
+  if (!as2Tree) {
+    try {
+      const r = await (await fetch('/wedding/api/seats.php?whos_tree=1')).json();
+      as2Tree = r.ok ? r.data : [];
+    } catch (e) { as2Tree = []; }
+  }
+  const top = document.getElementById('as2-top');
+  top.innerHTML = '<option value="">所有關係</option>' +
+    as2Tree.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('') +
+    '<option value="none">未分類</option>';
+  document.getElementById('as2-top').disabled = false;
+  document.getElementById('as2-sub').dataset.top = '';
+  as2FillSub();
+  as2Reload();
+  as2RenderCart();
 }
 
-async function assign(guestId) {
-  const res = await fetch('/wedding/api/seats.php', {
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},
-    body: JSON.stringify({csrf:CSRF, action:'assign', guest_id:guestId, table_id:activeTableId})
+function as2FillSub(){
+  const topVal = document.getElementById('as2-top').value;
+  const sub = document.getElementById('as2-sub');
+  const t = (as2Tree || []).find(x => String(x.id) === topVal);
+  const keep = sub.dataset.top === topVal ? sub.value : '';   // 同一個第一層時保留原本選的關係類別
+  sub.innerHTML = '<option value="">全部類別</option>' + (t ? t.children.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('') : '');
+  sub.dataset.top = topVal;
+  if (keep && t && t.children.some(c => String(c.id) === keep)) sub.value = keep;
+  sub.disabled = !t || document.getElementById('as2-q').value.trim() !== '';
+}
+function as2TopChanged(){ as2FillSub(); as2Reload(); }
+function as2QueryInput(){
+  const hasQ = document.getElementById('as2-q').value.trim() !== '';
+  document.getElementById('as2-top').disabled = hasQ;
+  as2FillSub();
+  clearTimeout(as2QTimer);
+  as2QTimer = setTimeout(as2Reload, 250);
+}
+
+function as2Url(offset){
+  const p = new URLSearchParams({ candidates: '1', offset: String(offset) });
+  const q = document.getElementById('as2-q').value.trim();
+  if (q) p.set('q', q);
+  else {
+    p.set('rel_top', document.getElementById('as2-top').value);
+    p.set('rel_sub', document.getElementById('as2-sub').value);
+  }
+  if (document.getElementById('as2-pending').checked) p.set('include_pending', '1');
+  if (as2Mode === 'head') p.set('mode', 'head');
+  return '/wedding/api/seats.php?' + p.toString();
+}
+
+async function as2Reload(){ as2Rows = []; as2Total = 0; await as2Fetch(0); }
+async function as2LoadMore(){ await as2Fetch(as2Rows.length); }
+async function as2Fetch(offset){
+  const seq = ++as2Seq;
+  const q = document.getElementById('as2-q').value.trim();
+  let r;
+  try { r = await (await fetch(as2Url(offset))).json(); } catch (e) { r = { ok: false }; }
+  if (seq !== as2Seq) return;
+  if (!r.ok) { as2RenderList(r.error || '讀取失敗，請稍後再試'); return; }
+  as2Total = r.data.total;
+  as2Rows = offset === 0 ? r.data.rows : as2Rows.concat(r.data.rows);
+  as2RenderList(as2Rows.length ? '' : '沒有符合條件、尚未安排的賓客');
+}
+
+function as2StatusBadge(g){
+  return g.rsvp_status === 'pending'
+    ? '<span class="badge badge-amber">待確認</span>'
+    : '<span class="badge badge-green">已確認</span>';
+}
+
+function as2RenderList(emptyMsg){
+  const list = document.getElementById('as2-list');
+  if (!as2Rows.length) {
+    list.innerHTML = `<div class="as2-empty">${esc(emptyMsg || '')}</div>`;
+  } else {
+    list.innerHTML = as2Rows.map(g => {
+      const inCart = as2Cart.has(Number(g.id));
+      const fits = as2Fits(g);
+      const baby = as2Baby(g);
+      const cls = !fits ? 'off' : (inCart ? 'on' : '');
+      return `<label class="as2-item ${cls}">
+        <input type="checkbox" ${inCart ? 'checked' : ''} ${fits ? '' : 'disabled'} onchange="as2Toggle(${Number(g.id)}, this.checked)">
+        <span class="as2-name"><b>${esc(g.name)}</b><span class="as2-sub">${esc(g.relation || '未分類')}${as2Mode === 'head' ? '・' + (g.table_name ? '已在' + esc(g.table_name) : '尚未安排座位') : ''}</span></span>
+        ${!fits ? '<span style="font-size:11px;color:#B23A22">位置不足</span>' : ''}
+        ${baby && as2Mode !== 'head' ? `<span class="badge badge-amber">嬰兒椅 ${baby}</span>` : ''}
+        <span class="badge badge-purple">${as2Mode === 'head' ? (parseInt(g.headcount) || 0) : seatableOf(g)} 人</span>
+        ${as2StatusBadge(g)}
+      </label>`;
+    }).join('');
+  }
+  document.getElementById('as2-count').textContent = as2Total ? `尚未安排桌次・共 ${as2Total} 組` + (as2Rows.length < as2Total ? `，顯示 ${as2Rows.length} 組` : '') : '';
+  const more = document.getElementById('as2-more');
+  if (as2Rows.length < as2Total) { more.style.display = ''; more.textContent = `載入更多（還有 ${as2Total - as2Rows.length} 組）`; }
+  else more.style.display = 'none';
+  as2SyncAll();
+}
+
+// 全選：目前列表中「可選」的賓客全部在已選名單內才打勾；只勾部分時維持空白
+function as2SyncAll(){
+  const selectable = as2Rows.filter(as2Fits);
+  const all = document.getElementById('as2-all');
+  all.disabled = selectable.length === 0;
+  all.checked = selectable.length > 0 && selectable.every(g => as2Cart.has(Number(g.id)));
+}
+function as2ToggleAll(on){
+  as2Rows.filter(as2Fits).forEach(g => {
+    const id = Number(g.id);
+    if (on) { if (!as2Cart.has(id)) { as2Cart.set(id, g); as2HeadCount.set(id, 1); } }
+    else { as2Cart.delete(id); as2HeadCount.delete(id); }
   });
-  const r = await res.json();
-  if (r.ok) {
-    const gRes  = await fetch(`/wedding/api/seats.php?table_id=${activeTableId}`);
-    const gData = await gRes.json();
-    if (gData.ok) {
-      activeFilled = gData.data.reduce((s,g) => s + seatableOf(g), 0);
-      activeBabySeats = gData.data.reduce((s,g) => s + (g.baby_seat == '1' ? (parseInt(g.baby_seat_count) || 1) : 0), 0);
-      tableGuestsCache[activeTableId] = gData.data;
-      const body = document.getElementById(`table-body-${activeTableId}`);
-      if (body) body.innerHTML = renderSeatedListHtml(activeTableId, gData.data);
-    }
-    loadSeats();
+  as2RenderList(); as2RenderCart();
+}
+function as2Toggle(id, on){
+  const g = as2Rows.find(x => Number(x.id) === id);
+  if (on && g) { as2Cart.set(id, g); as2HeadCount.set(id, 1); } else { as2Cart.delete(id); as2HeadCount.delete(id); }
+  as2Bad.delete(id);
+  as2RenderList(); as2RenderCart();
+}
+function as2Remove(id){ as2Cart.delete(id); as2HeadCount.delete(id); as2Bad.delete(id); as2RenderList(); as2RenderCart(); }
+// 主桌模式：調整這筆坐主桌的人數（1～該筆人數）
+function as2SetCount(id, v){
+  const g = as2Cart.get(id); if (!g) return;
+  const max = parseInt(g.headcount) || 1;
+  let n = parseInt(v) || 1; n = Math.max(1, Math.min(max, n));
+  as2HeadCount.set(id, n); as2Bad.delete(id); as2RenderCart();
+}
+
+function as2CartTotals(){
+  let people = 0, baby = 0;
+  as2Cart.forEach(g => { people += as2People(g); if (as2Mode !== 'head') baby += as2Baby(g); });
+  return { groups: as2Cart.size, people, baby, required: as2Required(people, baby), remain: as2RemainNow() };
+}
+
+function as2RenderCart(){
+  const t = as2CartTotals();
+  document.getElementById('as2-cart-count').textContent = t.groups ? `${t.groups} 組，共 ${t.people} 人` : '尚未選擇';
+  const list = document.getElementById('as2-cart-list');
+  list.innerHTML = t.groups ? Array.from(as2Cart.values()).map(g => {
+    const id = Number(g.id);
+    const why = as2Bad.get(id);
+    const baby = as2Baby(g);
+    return `<div class="as2-ci ${why ? 'bad' : ''}">
+      <div class="as2-name"><b>${esc(g.name)}</b><span class="as2-sub">${esc(g.relation || '未分類')}${as2Mode === 'head'
+        ? `・共 ${parseInt(g.headcount) || 0} 人${g.table_name ? '・已在' + esc(g.table_name) : ''}`
+        : `・${seatableOf(g)} 人${baby ? `・嬰兒椅 ${baby}` : ''}`}</span>${why ? `<span class="why">${esc(why)}</span>` : ''}</div>
+      ${as2Mode === 'head' ? `<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#5E544A;white-space:nowrap">坐主桌<input type="number" min="1" max="${parseInt(g.headcount) || 1}" value="${as2HeadCount.get(id) || 1}" style="width:52px;padding:4px 6px;border:.5px solid #D9C6A5;border-radius:6px;font-size:13px;font-family:inherit" onchange="as2SetCount(${id}, this.value)">人</label>` : ''}
+      <button type="button" class="btn btn-sm btn-danger" onclick="as2Remove(${id})">移出</button>
+    </div>`;
+  }).join('') : '<div class="as2-empty">在左邊勾選要加入這一桌的賓客</div>';
+
+  const over = t.required > t.remain;
+  const totalBaby = activeBabySeats + t.baby;
+  const extraBaby = babySeatPenalty(totalBaby) - babySeatPenalty(activeBabySeats);
+  const babyLine = (as2Mode !== 'head' && t.baby)
+    ? `<div class="l2"><span>已選嬰兒座椅 ${t.baby} 張（整桌共 ${totalBaby} 張，${extraBaby ? '另佔 ' + extraBaby + ' 位' : '不另佔位'}）</span></div>` : '';
+  const cap = document.getElementById('as2-cap');
+  cap.className = 'as2-cap' + (over ? ' over' : '');
+  cap.innerHTML =
+    `<div class="l2" style="font-size:13px;color:#3D362E"><span>目前剩 <strong>${t.remain}</strong> 位</span><span>需 <strong>${t.required}</strong> 位</span></div>` +
+    babyLine +
+    (as2Mode === 'head' ? '' : `<details><summary><i class="ti ti-help-circle" aria-hidden="true"></i>嬰兒椅佔位規則</summary><p>依整桌合計計算，第一張不另佔位，第二張起每張多佔 1 位。</p></details>`) +
+    (over ? `<div class="err">超過 ${t.required - t.remain} 位，請從已選名單移出部分賓客</div>`
+          : (t.groups ? `<div class="l2"><span></span><span>加入後剩 <strong style="color:#3D362E">${t.remain - t.required}</strong> 位</span></div>` : ''));
+  const btn = document.getElementById('as2-confirm');
+  btn.disabled = !t.groups || over;
+  const verb = as2Mode === 'head' ? '確認指定到主桌' : '確認加入此桌';
+  btn.textContent = t.groups ? `${verb}（${t.groups} 組，${t.people} 人）` : verb;
+  document.getElementById('as2-mbar-main').textContent = t.groups ? `已選 ${t.groups} 組，共 ${t.people} 人` : '尚未選擇';
+  document.getElementById('as2-mbar-sub').textContent = over ? `超過 ${t.required - t.remain} 位` : `目前剩 ${t.remain} 位｜加入後剩 ${t.remain - t.required} 位`;
+}
+
+function as2ShowCart(on){ document.getElementById('as2-modal').classList.toggle('show-cart', !!on); }
+
+function as2Close(){
+  if (as2Cart.size && !confirm(`放棄已選的 ${as2Cart.size} 組？`)) return;
+  as2Cart = new Map(); as2Bad = new Map();
+  closeModal('modal-assign');
+}
+
+async function as2Refresh(){
+  if (as2Mode === 'head') {
+    await loadSeats();
+    const t = lastTablesData.find(x => x.id === activeTableId);
+    if (t) { activeCapacity = parseInt(t.capacity) || 0; activeFilled = parseInt(t.filled) || 0; }
     loadNeedSeatList();
-    searchAssign();
-  } else alert(r.error);
+    if (headTableTargetId) loadHeadTableGuests(headTableTargetId);
+    return;
+  }
+  const gRes  = await fetch(`/wedding/api/seats.php?table_id=${activeTableId}`);
+  const gData = await gRes.json();
+  if (gData.ok) {
+    activeFilled = gData.data.reduce((s,g) => s + seatableOf(g), 0);
+    activeBabySeats = gData.data.reduce((s,g) => s + as2Baby(g), 0);
+    tableGuestsCache[activeTableId] = gData.data;
+    const body = document.getElementById(`table-body-${activeTableId}`);
+    if (body) body.innerHTML = renderSeatedListHtml(activeTableId, gData.data);
+  }
+  loadSeats();
+  loadNeedSeatList();
+}
+
+async function as2Confirm(){
+  const t = as2CartTotals();
+  if (!t.groups || t.required > t.remain) return;
+  const btn = document.getElementById('as2-confirm');
+  btn.disabled = true;
+  let r;
+  try {
+    const res = await fetch('/wedding/api/seats.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+      body: JSON.stringify(as2Mode === 'head'
+        ? { csrf: CSRF, action: 'bulk_head_assign', items: Array.from(as2Cart.keys()).map(id => ({ guest_id: id, count: as2HeadCount.get(id) || 1 })) }
+        : { csrf: CSRF, action: 'bulk_assign', table_id: activeTableId, guest_ids: Array.from(as2Cart.keys()) })
+    });
+    r = await res.json();
+  } catch (e) { r = { ok: false, error: '連線失敗，請稍後再試' }; }
+  if (r.ok) {
+    const n = as2Cart.size;
+    as2Cart = new Map(); as2Bad = new Map(); as2HeadCount = new Map();
+    closeModal('modal-assign');
+    await as2Refresh();
+    alert(as2Mode === 'head' ? `已指定 ${n} 組賓客到主桌` : `已將 ${n} 組賓客加入 ${activeTableName}`);
+    return;
+  }
+  // 失敗：保留已選名單，標示有問題的賓客；整批都沒有寫入
+  as2Bad = new Map();
+  if (r.data && Array.isArray(r.data.problems)) r.data.problems.forEach(p => as2Bad.set(Number(p.id), p.reason));
+  if (r.data && typeof r.data.remaining === 'number') {
+    // 座位數已被別人改變：用伺服器的最新資料重新計算
+    await as2Refresh();
+  }
+  as2RenderCart();
+  as2Reload();
+  alert((r.error || '加入失敗') + '（這次沒有加入任何賓客）');
 }
 
 let renamingTableId = null;
@@ -612,47 +893,17 @@ async function saveRenameTable() {
 // ---- 主桌：設定/取消、指定賓客、調整人數、移除 ----
 
 function openHeadTableSearch(tableId) {
+  // N5（2026-10-21）：改用與一般桌相同的多選視窗；主桌容量＝新郎新娘 2 位＋所有主桌人數（不計嬰兒椅）
   headTableTargetId = tableId;
-  document.getElementById('head-search-q').value = '';
-  document.getElementById('head-search-results').innerHTML = '';
-  openModal('modal-head-table-search');
-}
-
-async function searchHeadTableGuests() {
-  const q = document.getElementById('head-search-q').value.trim();
-  if (!q) { document.getElementById('head-search-results').innerHTML = ''; return; }
-  const res  = await fetch(`/wedding/api/seats.php?head_table_search=1&q=${encodeURIComponent(q)}`);
-  const data = await res.json();
-  if (!data.ok) return;
-
-  document.getElementById('head-search-results').innerHTML = data.data.length
-    ? data.data.map(g => {
-        const whereLabel = g.table_name ? `已在${esc(g.table_name)}` : '尚未安排座位';
-        return `<div class="head-search-row">
-          <div>${esc(g.name)} <small>人數 ${g.headcount}・${whereLabel}</small></div>
-          <input type="number" class="head-count-input" id="head-count-input-${g.id}" value="1" min="1" max="${g.headcount}">
-          <button class="btn btn-sm btn-primary" onclick="assignHeadTableGuest(${g.id})">指定</button>
-        </div>`;
-      }).join('')
-    : '<div style="padding:12px;color:#8A7D6A;font-size:13px">找不到可以指定的賓客</div>';
-}
-
-async function assignHeadTableGuest(gid) {
-  const input = document.getElementById(`head-count-input-${gid}`);
-  const count = parseInt(input ? input.value : '0') || 0;
-  if (count < 1) { alert('人數至少 1 人'); return; }
-  const res = await fetch('/wedding/api/seats.php', {
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},
-    body: JSON.stringify({csrf:CSRF, action:'assign_head_table_guest', guest_id:gid, count})
-  });
-  const r = await res.json();
-  if (r.ok) {
-    closeModal('modal-head-table-search');
-    loadSeats();
-    loadNeedSeatList();
-    if (headTableTargetId) loadHeadTableGuests(headTableTargetId);
-  } else alert(r.error);
+  const t = lastTablesData.find(x => x.id === tableId) || {};
+  as2Mode = 'head';
+  activeTableId   = tableId;
+  activeTableName = t.name || '主桌';
+  activeCapacity  = parseInt(t.capacity) || 0;
+  activeFilled    = parseInt(t.filled) || 0;
+  activeBabySeats = 0;
+  document.getElementById('assign-title').textContent = '指定主桌賓客（' + activeTableName + '）';
+  as2Open();
 }
 
 function openHeadTableEdit(gid, name, current, max) {
