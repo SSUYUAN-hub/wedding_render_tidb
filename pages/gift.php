@@ -70,7 +70,6 @@ require_once __DIR__ . '/../includes/layout.php';
     <div class="form-group"><label>方式</label>
       <select id="a-method">
         <option value="cash">現金</option>
-        <option value="envelope">紅包</option>
         <option value="transfer">轉帳</option>
         <option value="other">其他</option>
       </select>
