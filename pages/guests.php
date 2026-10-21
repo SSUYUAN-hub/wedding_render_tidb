@@ -581,7 +581,7 @@ async function loadGuests() {
     <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
     <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
       <button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>
-      ${CAN_EDIT && g.not_in_list==1 ? `<button class="btn btn-sm btn-primary" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}
+      ${CAN_EDIT && g.not_in_list==1 && g.rsvp_replied_at ? `<button class="btn btn-sm btn-primary" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}
       ${CAN_EDIT ? `<button class="btn btn-sm" data-guest="${escAttr(JSON.stringify(g))}" onclick="openEdit(JSON.parse(this.dataset.guest))">編輯</button>
       <button class="btn btn-sm btn-danger" onclick="delGuest(${g.id})">刪除</button>` : ''}
     </div></td>

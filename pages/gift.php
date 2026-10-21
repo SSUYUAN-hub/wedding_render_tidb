@@ -16,7 +16,7 @@ require_once __DIR__ . '/../includes/layout.php';
 
 <div class="topbar">
   <h2>禮金登記</h2>
-  <button class="btn btn-primary" onclick="openModal('modal-add')"><i class="ti ti-plus"></i> 登記禮金</button>
+  <button class="btn btn-primary" onclick="openAddGift()"><i class="ti ti-plus"></i> 登記禮金</button>
 </div>
 
 <div class="content">
@@ -52,13 +52,19 @@ require_once __DIR__ . '/../includes/layout.php';
 <div class="modal-overlay" id="modal-add">
   <div class="modal">
     <h3>登記禮金</h3>
-    <div class="form-group"><label>賓客姓名 *</label><input type="text" id="a-name" placeholder="請輸入姓名"></div>
-    <div class="form-group"><label>關係</label>
-      <select id="a-rel">
+    <!-- G2（2026-10-21）：先選男方／女方，再以姓名搜尋該方賓客；選定後關係下方以小紅字帶出詳細關係 -->
+    <div class="form-group"><label for="a-side">關係 *</label>
+      <select id="a-side" onchange="onSideChange()">
         <option value="">請選擇</option>
-        <option value="男方親友">男方親友</option>
-        <option value="女方親友">女方親友</option>
+        <option value="男方">男方</option>
+        <option value="女方">女方</option>
       </select>
+      <div id="a-rel-detail" class="g2-red" style="display:none"></div>
+    </div>
+    <div class="form-group" style="position:relative"><label for="a-name">賓客姓名 *</label>
+      <input type="text" id="a-name" placeholder="請先選擇男方或女方，再輸入姓名" autocomplete="off" oninput="onNameInput()">
+      <div id="a-sugg" class="g2-sugg" style="display:none"></div>
+      <div id="a-hint" class="g2-hint" style="display:none"></div>
     </div>
     <div class="form-group"><label>金額（NTD）*</label><input type="number" id="a-amt" placeholder="例：3000" min="0"></div>
     <div class="form-group"><label>方式</label>
@@ -72,10 +78,36 @@ require_once __DIR__ . '/../includes/layout.php';
     <div class="form-group"><label>備註</label><input type="text" id="a-note" placeholder="選填"></div>
     <div class="modal-footer">
       <button class="btn" onclick="closeModal('modal-add')">取消</button>
-      <button class="btn btn-primary" onclick="saveGift()">儲存</button>
+      <button class="btn btn-primary" id="a-save" onclick="saveGift()">儲存</button>
     </div>
   </div>
 </div>
+
+<!-- G2：確認視窗（同名、重複登記） -->
+<div class="modal-overlay" id="modal-ask" style="z-index:120">
+  <div class="modal" style="width:360px">
+    <h3 id="ask-title" style="margin-bottom:6px"></h3>
+    <div id="ask-sub" style="font-size:12px;color:#5E544A;margin-bottom:8px"></div>
+    <div id="ask-sub2" style="margin-bottom:8px;display:none"></div>
+    <div id="ask-body" style="line-height:1.6"></div>
+    <div id="ask-note" style="font-size:12px;color:#74695C;line-height:1.6;margin-top:6px"></div>
+    <div class="modal-footer">
+      <button class="btn" id="ask-no">取消</button>
+      <button class="btn btn-primary" id="ask-yes">確定</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.g2-red { color:#B23A22; font-size:11px; margin-top:5px; }
+.g2-hint { color:#854F0B; background:#FAEEDA; border-radius:8px; padding:7px 10px; font-size:12px; line-height:1.6; margin-top:6px; }
+.g2-sugg { border:1px solid #D9C6A5; border-radius:8px; box-shadow:0 8px 20px rgba(61,54,46,.14); margin-top:4px; max-height:240px; overflow-y:auto; background:#fff; }
+.g2-it { display:block; width:100%; text-align:left; background:#fff; border:0; border-bottom:0.5px solid #E6DCC8; padding:9px 12px; font:inherit; color:#3D362E; cursor:pointer; }
+.g2-it:last-child { border-bottom:0; }
+.g2-it:hover, .g2-it:focus { background:#FFFBF3; }
+.g2-it .s { display:block; font-size:11px; color:#74695C; margin-top:2px; }
+.g2-tag { display:inline-block; font-size:10px; font-weight:500; padding:1px 7px; border-radius:99px; background:#FBEAE3; color:#B23A22; margin-left:6px; }
+</style>
 
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
@@ -179,18 +211,146 @@ async function loadGifts() {
   document.getElementById('g-max').textContent   = '$'+max.toLocaleString();
 }
 
+// ===== G2 登記禮金：男方／女方＋姓名搜尋 =====
+const statusText = {confirmed:'已確認', pending:'待確認', declined:'婉拒'};
+let g2Picked = null;          // 已點選的賓客 {id, name, relation}
+let g2Confirm = {key: '', dup: false, newGuest: false};   // 確認只對當下的賓客／姓名有效
+let g2Timer = null, g2Seq = 0;
+
+function g2Key() {
+  return document.getElementById('a-side').value + '|' + (g2Picked ? 'id:' + g2Picked.id : 'name:' + document.getElementById('a-name').value.trim());
+}
+function g2ResetConfirm() { g2Confirm = {key: g2Key(), dup: false, newGuest: false}; }
+function g2ShowDetail(text) {
+  const d = document.getElementById('a-rel-detail');
+  d.style.display = text ? 'block' : 'none';
+  d.textContent = text || '';
+}
+function g2Hint(text) {
+  const h = document.getElementById('a-hint');
+  h.style.display = text ? 'block' : 'none';
+  h.textContent = text || '';
+}
+function g2HideSugg() { document.getElementById('a-sugg').style.display = 'none'; }
+
+function openAddGift() {
+  ['a-side','a-name','a-amt','a-note'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('a-method').value = 'cash';
+  g2Picked = null; g2ShowDetail(''); g2Hint(''); g2HideSugg(); g2ResetConfirm();
+  document.getElementById('a-save').disabled = false;
+  openModal('modal-add');
+}
+function onSideChange() {
+  g2Picked = null; g2ShowDetail(''); g2ResetConfirm();   // 換方：清除已選的賓客與詳細關係
+  g2Search();
+}
+function onNameInput() {
+  const v = document.getElementById('a-name').value.trim();
+  if (g2Picked && v !== g2Picked.name) { g2Picked = null; g2ShowDetail(''); }   // 改了姓名：不沿用上一位
+  g2ResetConfirm();
+  clearTimeout(g2Timer); g2Timer = setTimeout(g2Search, 250);
+}
+async function g2Search() {
+  const side = document.getElementById('a-side').value;
+  const q = document.getElementById('a-name').value.trim();
+  const box = document.getElementById('a-sugg');
+  if (!side) { g2HideSugg(); g2Hint(q ? '請先選擇男方或女方' : ''); return; }
+  if (!q || g2Picked) { g2HideSugg(); g2Hint(''); if (!g2Picked) g2ShowDetail(''); return; }
+  const seq = ++g2Seq;
+  const res = await fetch('/wedding/api/gift.php?guest_search=1&side=' + encodeURIComponent(side) + '&q=' + encodeURIComponent(q));
+  const d = await res.json();
+  if (seq !== g2Seq) return;   // 只採用最後一次搜尋的結果
+  if (!d.ok) { g2HideSugg(); g2Hint(d.error || '搜尋失敗'); return; }
+  g2RenderSugg(d.data, side, q);
+}
+function g2RenderSugg(list, side, q) {
+  const box = document.getElementById('a-sugg');
+  if (!list.length) {
+    g2HideSugg();
+    g2ShowDetail(side + '親友');
+    g2Hint(side + '名單中找不到「' + q + '」。儲存後會新增到賓客名單，並標記「不在名單中」，之後可在賓客管理確認。');
+    return;
+  }
+  g2Hint(''); g2ShowDetail('');
+  box.innerHTML = list.map(c => `<button type="button" class="g2-it" data-g="${escAttr(JSON.stringify(c))}" onclick="g2Pick(JSON.parse(this.dataset.g))">`
+    + `<span style="font-weight:500">${esc(c.name)}</span>${c.not_in_list == 1 ? '<span class="g2-tag">不在名單中</span>' : ''}`
+    + `<span class="s">${c.rsvp_name ? '表單填：' + esc(c.rsvp_name) + '・' : ''}${esc(c.relation || '—')}・${statusText[c.rsvp_status] || ''}</span></button>`).join('');
+  box.style.display = 'block';
+}
+function g2Pick(c) {
+  g2Picked = {id: c.id, name: c.name, relation: c.relation};
+  document.getElementById('a-name').value = c.name;
+  g2ShowDetail(c.relation); g2Hint(''); g2HideSugg(); g2ResetConfirm();
+}
+
+// 確認視窗：回傳 true（確定）／false（取消）
+function g2Ask(opt) {
+  return new Promise(resolve => {
+    document.getElementById('ask-title').textContent = opt.title || '';
+    document.getElementById('ask-sub').textContent = opt.sub || '';
+    document.getElementById('ask-body').textContent = opt.body || '';
+    document.getElementById('ask-note').innerHTML = opt.noteHtml || '';
+    const s2 = document.getElementById('ask-sub2');
+    s2.innerHTML = opt.sub2Html || ''; s2.style.display = opt.sub2Html ? 'block' : 'none';
+    const yes = document.getElementById('ask-yes'), no = document.getElementById('ask-no');
+    yes.textContent = opt.yes || '確定'; no.textContent = opt.no || '取消';
+    const done = v => { yes.onclick = no.onclick = null; closeModal('modal-ask'); resolve(v); };
+    yes.onclick = () => done(true); no.onclick = () => done(false);
+    openModal('modal-ask');
+  });
+}
+
 async function saveGift() {
+  const side = document.getElementById('a-side').value;
   const name = document.getElementById('a-name').value.trim();
   const amt  = parseInt(document.getElementById('a-amt').value);
-  if (!name||!amt) { alert('請填寫姓名與金額'); return; }
-  const res = await fetch('/wedding/api/gift.php',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},
-    body: JSON.stringify({csrf:CSRF,action:'create',guest_name:name,relation:document.getElementById('a-rel').value,amount:amt,method:document.getElementById('a-method').value,note:document.getElementById('a-note').value})
-  });
-  const r = await res.json();
-  if (r.ok) { closeModal('modal-add'); loadGifts(); ['a-name','a-rel','a-amt','a-note'].forEach(id=>document.getElementById(id).value=''); }
-  else alert(r.error);
+  if (!side) { alert('請選擇男方或女方'); return; }
+  if (!name || !amt || amt <= 0) { alert('請填寫姓名與金額'); return; }
+  if (g2Confirm.key !== g2Key()) g2ResetConfirm();
+  const btn = document.getElementById('a-save');
+  btn.disabled = true;
+  try {
+    for (let round = 0; round < 4; round++) {
+      const body = {csrf: CSRF, action: 'create', side, guest_name: name, guest_id: g2Picked ? g2Picked.id : 0,
+        amount: amt, method: document.getElementById('a-method').value, note: document.getElementById('a-note').value,
+        confirm_new: g2Confirm.newGuest ? 1 : 0, confirm_dup: g2Confirm.dup ? 1 : 0};
+      const res = await fetch('/wedding/api/gift.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF}, body: JSON.stringify(body)});
+      const r = await res.json();
+      if (r.ok) { closeModal('modal-add'); loadGifts(); return; }
+      const need = r.data && r.data.need;
+      if (need === 'same_name') {
+        const cs = r.data.candidates || [];
+        if (cs.length === 1) {
+          const c = cs[0];
+          const ok = await g2Ask({title: '名單中已有同名的「' + c.name + '」', sub: (c.relation || '—') + '・' + (statusText[c.rsvp_status] || ''),
+            body: '要連結到這位賓客嗎？', noteHtml: '確定：連結這位賓客，關係帶出「' + esc(c.relation || '') + '」<br>取消：另外新增一位「不在名單中」的賓客'});
+          if (ok) { g2Pick(c); } else { g2Confirm.newGuest = true; }
+          continue;
+        }
+        const ok = await g2Ask({title: side + '名單中有 ' + cs.length + ' 位同名的「' + name + '」', body: '請從清單中選擇要連結的賓客。',
+          noteHtml: '都不是的話，按「新增為不在名單中」', yes: '新增為不在名單中', no: '從清單選擇'});
+        if (ok) { g2Confirm.newGuest = true; continue; }
+        g2RenderSugg(cs, side, name);
+        return;
+      }
+      if (need === 'dup') {
+        const last = r.data.last;
+        const mNow = document.getElementById('a-method').value;
+        const ok = await g2Ask({title: '「' + r.data.name + '」已登記過 ' + r.data.count + ' 筆禮金',
+          sub: last ? '上一筆：$' + Number(last.amount).toLocaleString() + '・' + (methodLabel[last.method] || last.method) : '',
+          sub2Html: '<span style="display:inline-block;margin-top:2px;padding:4px 10px;border-radius:8px;background:#FAEEDA;color:#854F0B;font-size:13px;font-weight:500">本次：$' + amt.toLocaleString() + '・' + esc(methodLabel[mNow] || mNow) + '</span>',
+          body: '仍要加入這一筆嗎？', yes: '仍要加入'});
+        if (!ok) return;
+        g2Confirm.dup = true;
+        continue;
+      }
+      alert(r.error || '儲存失敗');
+      if (res.status === 409) { g2Picked = null; g2ShowDetail(''); g2ResetConfirm(); g2Search(); }
+      return;
+    }
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function delGift(id) {

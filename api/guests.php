@@ -128,6 +128,8 @@ function merge_check(?array $reply, ?array $list): ?string {
     if (!$reply || !$list) return '找不到賓客資料（可能已被刪除），請重新開啟匹配';
     if ((int)$reply['id'] === (int)$list['id']) return '不能和自己匹配';
     if ((int)$reply['not_in_list'] !== 1) return '這筆回覆已經不是「不在名單中」，不能匹配';
+    // G2（2026-10-21）：沒有表單回覆時間的來源（例如由禮金登記新增）不能匹配，避免用預設值覆蓋預建資料
+    if (empty($reply['rsvp_replied_at'])) return '這筆不是表單回覆（例如由禮金登記新增），不能匹配；確認後請在編輯視窗移除「不在名單中」標籤';
     if ((int)$list['not_in_list'] !== 0) return '選擇的對象不是預建名單的賓客';
     if ($list['rsvp_status'] !== 'pending') return '選擇的預建賓客已經回覆過，不能匹配';
     if ((int)$list['checked_in'] === 1) return '選擇的預建賓客已經報到，不能匹配';
