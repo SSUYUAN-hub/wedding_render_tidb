@@ -39,9 +39,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $q = '%'.trim($_GET['q'] ?? '').'%';
     $stmt = $db->prepare("SELECT g.*, t.name AS table_name
         FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
-        WHERE g.wedding_id=? AND g.name LIKE ?
-        ORDER BY g.name LIMIT 10");
-    $stmt->execute([$wid, $q]);
+        WHERE g.wedding_id=? AND (g.name LIKE ? OR g.rsvp_name LIKE ?)
+        ORDER BY g.name LIMIT 10");   // N2（2026-10-21）：也搜表單填寫的姓名
+    $stmt->execute([$wid, $q, $q]);
     jsonOk($stmt->fetchAll());
 }
 

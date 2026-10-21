@@ -709,7 +709,7 @@ function as2RenderList(emptyMsg){
       const cls = !fits ? 'off' : (inCart ? 'on' : '');
       return `<label class="as2-item ${cls}">
         <input type="checkbox" ${inCart ? 'checked' : ''} ${fits ? '' : 'disabled'} onchange="as2Toggle(${Number(g.id)}, this.checked)">
-        <span class="as2-name"><b>${esc(g.name)}</b><span class="as2-sub">${esc(g.relation || '未分類')}${as2Mode === 'head' ? '・' + (g.table_name ? '已在' + esc(g.table_name) : '尚未安排座位') : ''}</span></span>
+        <span class="as2-name"><b>${esc(g.name)}</b><span class="as2-sub">${g.rsvp_name ? '表單填：' + esc(g.rsvp_name) + '・' : ''}${esc(g.relation || '未分類')}${as2Mode === 'head' ? '・' + (g.table_name ? '已在' + esc(g.table_name) : '尚未安排座位') : ''}</span></span>
         ${!fits ? '<span style="font-size:11px;color:#B23A22">位置不足</span>' : ''}
         ${baby && as2Mode !== 'head' ? `<span class="badge badge-amber">嬰兒椅 ${baby}</span>` : ''}
         <span class="badge badge-purple">${as2Mode === 'head' ? (parseInt(g.headcount) || 0) : seatableOf(g)} 人</span>

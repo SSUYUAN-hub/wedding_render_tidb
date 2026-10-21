@@ -43,8 +43,8 @@ $stmt = $db->prepare("SELECT g.*
     FROM guests g
     WHERE g.wedding_id = ?
       AND g.rsvp_status = 'confirmed'
-      AND g.name = ?");
-$stmt->execute([$wid, $name]);
+      AND (g.name = ? OR g.rsvp_name = ?)");   // N2（2026-10-21）：表單填寫的姓名也可查
+$stmt->execute([$wid, $name, $name]);
 $candidates = $stmt->fetchAll();
 
 $guest = null;

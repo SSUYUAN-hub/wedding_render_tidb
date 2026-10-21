@@ -1,8 +1,10 @@
 <?php
 // 第 4b 批（2026-10-18）：流程與訊息不變；加入來源檢查、欄位檢查、比對憑證驗證
 // 2026-10-19：交易內先依 rsvp_resolve 判斷（已填寫 → 姓名＋電話精確對應 → 原本姓名比對），使用者決定
+// 2026-10-21（N3）：三種寫入路徑都記回覆時間 rsvp_replied_at，並在同一交易寫一筆「表單回覆」修改紀錄；判斷順序與訊息不變
 require_once __DIR__ . '/includes/rsvp_ticket.php';
 require_once __DIR__ . '/includes/rate_limit.php';
+require_once __DIR__ . '/includes/guest_log.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -79,10 +81,15 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
     // 第 1、2 步（2026-10-19）：先擋已填寫；姓名＋電話精確相符的預建待回覆者一律對應這筆，
     // 不採用前端送來的 matched_guest_id（送空 id 或其他同名 id 都不能繞過）
     $res = rsvp_resolve($db, $wid, $name, $phone);
+    // 修改紀錄用：本次表單寫入的白名單欄位值
+    $newVals = ['rsvp_status' => 'confirmed', 'phone' => $phone, 'event_type' => $event_type, 'meal_pref' => $meal,
+        'meat_count' => $meat, 'veg_count' => $veg, 'headcount' => $count, 'baby_seat' => $baby_seat,
+        'baby_seat_count' => $baby_seat_count, 'mail_invite' => $mail_invite, 'mail_recipient' => $mail_recipient,
+        'mail_address' => $mail_address, 'note' => $note];
     if ($res['type'] === 'already')   return ['ok' => false, 'error' => RSVP_ALREADY_MSG];
     if ($res['type'] === 'dup_exact') return ['ok' => false, 'error' => RSVP_DUP_MSG];
     if ($res['type'] === 'exact') {
-        $chk = $db->prepare("SELECT id, checkin_token FROM guests WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=? AND phone=? LIMIT 1");
+        $chk = $db->prepare("SELECT * FROM guests WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=? AND phone=? LIMIT 1");
         $chk->execute([$res['id'], $wid, $name, $phone]);
         $existing = $chk->fetch();
         if (!$existing) return ['ok' => false, 'error' => '系統忙碌，請稍後再試'];
@@ -90,7 +97,7 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
         $stmt = $db->prepare("UPDATE guests SET
             checkin_token=?, phone=?, rsvp_status='confirmed', event_type=?, meal_pref=?,
             meat_count=?, veg_count=?, headcount=?, baby_seat=?, baby_seat_count=?,
-            mail_invite=?, mail_recipient=?, mail_address=?, note=?
+            mail_invite=?, mail_recipient=?, mail_address=?, note=?, rsvp_replied_at=NOW()
             WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=? AND phone=?");
         $stmt->execute([
             $checkin_token, $phone, $event_type, $meal,
@@ -99,12 +106,14 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
             $existing['id'], $wid, $name, $phone,
         ]);
         if ($stmt->rowCount() !== 1) return ['ok' => false, 'error' => '系統忙碌，請稍後再試'];   // 不改走新增
+        guest_log($db, $wid, (int)$existing['id'], $name, 'form', null, 'reply',
+            ['path' => 'list_phone', 'changes' => guest_log_diff($existing, $newVals)]);
         return ['ok' => true, 'checkin_token' => $checkin_token];
     }
 
     // 第 3 步：原本的姓名比對——比對到賓客名單裡的既有紀錄：更新這一筆，不新增
     if ($matched_guest_id) {
-        $chk = $db->prepare("SELECT id, checkin_token FROM guests WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=? LIMIT 1");
+        $chk = $db->prepare("SELECT * FROM guests WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=? LIMIT 1");
         $chk->execute([$matched_guest_id, $wid, $name]);
         $existing = $chk->fetch();
         if ($existing) {
@@ -112,7 +121,7 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
             $stmt = $db->prepare("UPDATE guests SET
                 checkin_token=?, phone=?, rsvp_status='confirmed', event_type=?, meal_pref=?,
                 meat_count=?, veg_count=?, headcount=?, baby_seat=?, baby_seat_count=?,
-                mail_invite=?, mail_recipient=?, mail_address=?, note=?
+                mail_invite=?, mail_recipient=?, mail_address=?, note=?, rsvp_replied_at=NOW()
                 WHERE id=? AND wedding_id=? AND rsvp_status='pending' AND not_in_list=0 AND name=?");
             $stmt->execute([
                 $checkin_token, $phone, $event_type, $meal,
@@ -121,6 +130,8 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
                 $existing['id'], $wid, $name,
             ]);
             if ($stmt->rowCount() === 1) {
+                guest_log($db, $wid, (int)$existing['id'], $name, 'form', null, 'reply',
+                    ['path' => 'list_name', 'changes' => guest_log_diff($existing, $newVals)]);
                 return ['ok' => true, 'checkin_token' => $checkin_token];
             }
             // 同時被其他請求處理掉：視同比對失效，往下走原本流程
@@ -133,8 +144,8 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
     $checkin_token = bin2hex(random_bytes(10));
 
     $stmt = $db->prepare("INSERT INTO guests
-        (wedding_id, checkin_token, name, phone, relation, rsvp_status, event_type, meal_pref, meat_count, veg_count, headcount, baby_seat, baby_seat_count, mail_invite, mail_recipient, mail_address, note, not_in_list)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)");
+        (wedding_id, checkin_token, name, phone, relation, rsvp_status, event_type, meal_pref, meat_count, veg_count, headcount, baby_seat, baby_seat_count, mail_invite, mail_recipient, mail_address, note, not_in_list, rsvp_replied_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,NOW())");
     $stmt->execute([
         $wid, $checkin_token, $name, $phone,
         '', // 已移除手動選邊，沒有比對到名單的新賓客暫不分類，之後在賓客管理手動補
@@ -151,6 +162,8 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
         $mail_address,
         $note,
     ]);
+    guest_log($db, $wid, (int)$db->lastInsertId(), $name, 'form', null, 'reply',
+        ['path' => 'new', 'changes' => guest_log_diff([], $newVals + ['not_in_list' => 1])]);
 
     return ['ok' => true, 'checkin_token' => $checkin_token];
 };

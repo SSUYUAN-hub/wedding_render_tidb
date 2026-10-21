@@ -16,8 +16,9 @@
 #     畫面只顯示階段與錯誤碼。任何錯誤立即停止並回傳非 0。
 set -eu
 MODE=${1:-}
-TABLES="budget_items gift_records groups guests push_subscriptions tables_setup users weddings whos"
-CORE="groups users weddings whos"   # 系統運作必有資料的表：一定要有資料檔
+TABLES="budget_items gift_records groups guests guest_logs push_subscriptions tables_setup users weddings whos"
+CORE="groups users weddings whos"   # 系統運作必有資料的表：一定要有資料檔（guest_logs 可為空，不列入）
+# 2026-10-21（N1～N3）加入 guest_logs；核對此日期以前的備份（無 guest_logs 表）請用提交 843f3b3 版本的本檔與 check_copy.sql
 cp /cnf/admin.cnf /tmp/a.cnf
 chmod 600 /tmp/a.cnf
 M="mysql --defaults-extra-file=/tmp/a.cnf --default-character-set=utf8mb4"

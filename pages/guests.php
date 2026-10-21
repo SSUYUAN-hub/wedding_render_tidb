@@ -159,7 +159,8 @@ require_once __DIR__ . '/../includes/layout.php';
   <div class="modal">
     <h3>編輯賓客</h3>
     <input type="hidden" id="e-id">
-    <div class="form-group"><label>姓名 *</label><input type="text" id="e-name"></div>
+    <div class="form-group"><label>姓名 *</label><input type="text" id="e-name">
+      <div id="e-rsvp-name" style="display:none;font-size:12px;color:#8A7D6A;margin-top:4px"></div></div>
     <div class="form-group"><label>桌次</label>
       <select id="e-table">
         <option value="">待分配</option>
@@ -218,6 +219,12 @@ require_once __DIR__ . '/../includes/layout.php';
     </div>
     <div class="form-group"><label>電話</label><input type="text" id="e-phone"></div>
     <div class="form-group"><label>備註</label><input type="text" id="e-note"></div>
+    <!-- N1（2026-10-21）：只有「不在名單中」的賓客才顯示；勾選才移除標籤 -->
+    <div id="e-unflag-wrap" style="display:none;background:#FBEAE3;border-radius:8px;padding:10px 12px;margin-top:4px">
+      <div style="font-size:12px;color:#B23A22;margin-bottom:6px">這位賓客目前標示為「不在名單中」</div>
+      <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" id="e-confirm-in-list" style="width:auto;margin-top:3px">已確認為名單內賓客（儲存後移除「不在名單中」標籤）</label>
+      <div style="font-size:12px;color:#74695C;margin-top:6px">此操作只移除標籤，不會與預建賓客合併；需要匹配的請先使用「匹配名單」。</div>
+    </div>
     <div class="modal-footer">
       <button class="btn" onclick="closeModal('modal-edit')">取消</button>
       <button class="btn btn-primary" onclick="updateGuest()">儲存</button>
@@ -225,9 +232,108 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
 </div>
 
+<!-- N2（2026-10-21）匹配名單 Modal：步驟 1 選預建賓客 → 步驟 2 對照 →（兩邊都有備註時）步驟 3 確認備註 -->
+<div class="modal-overlay" id="modal-merge">
+  <div class="modal" style="width:720px">
+    <h3 id="mg-title">匹配名單</h3>
+    <div id="mg-step1">
+      <div class="mg-step">步驟 1／<span class="mg-total">2</span>　選擇要對應的預建賓客</div>
+      <div id="mg-reply-summary" class="mg-box"></div>
+      <div class="form-group" style="margin-top:12px"><label>搜尋預建賓客（姓名或電話）</label>
+        <input type="text" id="mg-q" oninput="mgSearchDebounced()" placeholder="輸入姓名或電話">
+        <div style="font-size:12px;color:#8A7D6A;margin-top:4px">只列出：你預先建立、尚未回覆、尚未報到的賓客</div>
+      </div>
+      <div id="mg-cands" class="mg-list"></div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('modal-merge')">取消</button>
+        <button class="btn btn-primary" id="mg-next1" onclick="mgPreview()" disabled>下一步：對照資料</button>
+      </div>
+    </div>
+    <div id="mg-step2" style="display:none">
+      <div class="mg-step">步驟 2／<span class="mg-total">2</span>　確認兩筆資料怎麼合併</div>
+      <div style="overflow-x:auto"><table class="mg-cmp"><thead><tr><th>欄位</th><th id="mg-h-list">你預建的</th><th id="mg-h-reply">表單回覆</th><th>匹配後</th></tr></thead><tbody id="mg-cmp-body"></tbody></table></div>
+      <div id="mg-warning" class="mg-warn" style="display:none"></div>
+      <ul class="mg-notes">
+        <li>匹配後只剩預建那一筆，表單回覆那筆會刪除；若已有禮金紀錄、修改紀錄或已報到，會一起轉過來。</li>
+        <li>匹配完成後「不在名單中」標籤消失；賓客之後再填表會顯示「已填寫過」。</li>
+        <li>若開啟此畫面後資料被修改或已報到，確認時會提示「資料已變動，請重新開啟匹配」，不會用舊畫面覆蓋。</li>
+      </ul>
+      <div class="modal-footer">
+        <button class="btn" onclick="mgShow(1)">上一步</button>
+        <button class="btn" onclick="closeModal('modal-merge')">取消</button>
+        <button class="btn btn-primary" id="mg-next2" onclick="mgNext2()">確認匹配</button>
+      </div>
+    </div>
+    <div id="mg-step3" style="display:none">
+      <div class="mg-step">步驟 3／3　兩邊都有備註，請決定合併後的備註內容</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="mg-box" style="flex:1;min-width:200px"><div class="mg-lbl" id="mg-n-list-h">你預建的</div><div id="mg-n-list" style="white-space:pre-wrap"></div></div>
+        <div class="mg-box" style="flex:1;min-width:200px"><div class="mg-lbl" id="mg-n-reply-h">表單回覆</div><div id="mg-n-reply" style="white-space:pre-wrap"></div></div>
+      </div>
+      <div class="form-group" style="margin-top:12px"><label>合併後的備註（可自行修改）</label>
+        <textarea id="mg-note" rows="3" maxlength="1000" oninput="mgNoteChanged()" style="width:100%"></textarea>
+        <div style="font-size:12px;color:#8A7D6A;margin-top:4px">預設已把兩邊的備註串在一起；可以刪改成你要的寫法。</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="btn" id="mg-note-ok" onclick="mgConfirmNote()">確認備註</button>
+        <span id="mg-note-state" style="font-size:12px;color:#B23A22">尚未確認備註：按「確認備註」後，「確認匹配」才能按。</span>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="mgShow(2)">上一步</button>
+        <button class="btn" onclick="closeModal('modal-merge')">取消</button>
+        <button class="btn btn-primary" id="mg-do" onclick="mgDoMerge()" disabled>確認匹配</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- N3 L1（2026-10-21）修改紀錄 Modal：只限最高權限 -->
+<div class="modal-overlay" id="modal-logs">
+  <div class="modal" style="width:560px">
+    <h3 id="lg-title">修改紀錄</h3>
+    <div id="lg-body"></div>
+    <div class="modal-footer"><button class="btn" onclick="closeModal('modal-logs')">關閉</button></div>
+  </div>
+</div>
+
+<style>
+.mg-step { font-size:12px; color:#74695C; margin-bottom:10px; }
+.mg-box { background:#FAF6EE; border:0.5px solid #E6DCC8; border-radius:8px; padding:10px 12px; font-size:13px; }
+.mg-lbl { font-size:12px; color:#74695C; margin-bottom:4px; }
+.mg-list { border:0.5px solid #E6DCC8; border-radius:10px; max-height:300px; overflow-y:auto; }
+.mg-cand { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:0.5px solid #E6DCC8; cursor:pointer; }
+.mg-cand:last-child { border-bottom:none; }
+.mg-cand.sel { background:#FFFBF3; box-shadow: inset 3px 0 0 #9C7F52; }
+.mg-cand .mg-sub { font-size:11px; color:#74695C; }
+.mg-cmp { width:100%; border-collapse:collapse; font-size:12px; }
+.mg-cmp td:first-child, .mg-cmp th:first-child { white-space:nowrap; }
+.mg-cmp th, .mg-cmp td { border-bottom:0.5px solid #E6DCC8; padding:7px 8px; text-align:left; vertical-align:top; }
+.mg-cmp th { background:#FAF6EE; font-weight:500; color:#5E544A; }
+.mg-cmp td:last-child { background:#FFFBF3; font-weight:500; }
+.mg-rule { display:block; font-weight:400; font-size:11px; color:#8A7D6A; }
+.mg-warn { margin-top:10px; padding:8px 12px; border-radius:8px; background:#FAEEDA; color:#854F0B; font-size:12px; }
+.mg-notes { margin:10px 0 0 18px; font-size:12px; color:#74695C; line-height:1.7; }
+.mg-cmp td:nth-child(n+2)::before { display:none; }
+@media (max-width: 600px) {
+  .mg-cmp thead { display:none; }
+  .mg-cmp, .mg-cmp tbody, .mg-cmp tr, .mg-cmp td { display:block; width:100%; }
+  .mg-cmp tr { border-bottom:0.5px solid #E6DCC8; padding:6px 0; }
+  .mg-cmp td { border-bottom:none; padding:2px 8px; }
+  .mg-cmp td:first-child { font-weight:500; color:#3D362E; padding-top:6px; }
+  .mg-cmp td:nth-child(n+2)::before { display:inline; content: attr(data-k) '：'; color:#74695C; font-weight:400; }
+  .mg-cmp td:last-child { border-radius:6px; }
+}
+.lg-item { border-bottom:0.5px solid #E6DCC8; padding:10px 0; font-size:13px; }
+.lg-item:last-child { border-bottom:none; }
+.lg-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.lg-time { color:#74695C; font-size:12px; }
+.lg-ch { font-size:12px; color:#5E544A; margin-top:4px; line-height:1.7; }
+</style>
+
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
 const CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
+const IS_ADMIN = <?= json_encode(isAdmin()) ?>;   // N3：修改紀錄只限最高權限顯示（API 也會檢查）
 const statusLabel = {confirmed:'已確認', pending:'待確認', declined:'婉拒'};
 const statusBadge = {confirmed:'badge-green', pending:'badge-amber', declined:'badge-red'};
 const TABLE_LIST = <?= json_encode($tableOpts) ?>; // 篩選「桌次」選單用
@@ -344,6 +450,7 @@ async function api(url, body) {
 let selectMode = false;
 let selectedIds = new Set();
 let lastGuestIds = [];
+let guestNameById = {};
 
 function toggleSelectMode() {
   selectMode = !selectMode;
@@ -430,6 +537,7 @@ async function loadGuests() {
     existingChk.remove();
   }
   lastGuestIds = data.data.map(g => g.id);
+  guestNameById = {}; data.data.forEach(g => { guestNameById[g.id] = g.name; });
   if (!data.data.length) {
     tbody.innerHTML = `<tr><td colspan="${colspan}" style="text-align:center;color:#8A7D6A;padding:24px">沒有符合的賓客</td></tr>`;
     updateBulkBar();
@@ -456,12 +564,15 @@ async function loadGuests() {
       'RSVP 狀態': '<span class="badge ' + statusBadge[g.rsvp_status] + '">' + statusLabel[g.rsvp_status] + '</span>',
       '現場報到': checkinVal,
       '備註': esc(g.note || '—'),
-      '建立／回覆時間': g.created_at ? fmtDT(g.created_at) : '—',
+      '建立時間': g.created_at ? fmtDT(g.created_at) : '—',
+      '回覆時間': g.rsvp_replied_at ? fmtDT(g.rsvp_replied_at) : '尚未回覆',
     };
+    if (g.rsvp_name) pairs['表單填寫姓名'] = esc(g.rsvp_name);
+    if (IS_ADMIN) pairs['修改紀錄'] = `<button class="btn btn-sm" onclick="openLogs(${parseInt(g.id)})">查看修改紀錄</button>`;
     const selected = selectedIds.has(g.id);
     return `<tr${selected ? ' class="row-selected"' : ''}>
     ${selectMode ? `<td style="text-align:center"><input type="checkbox" class="bulk-chk" ${selected ? 'checked' : ''} onchange="toggleRowSelect(${g.id}, this)"></td>` : ''}
-    <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : ''}</td>
+    <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : ''}${g.rsvp_name ? `<div style="font-size:11px;color:#8A7D6A">表單填：${esc(g.rsvp_name)}</div>` : ''}</td>
     <td class="col-secondary" style="text-align:center">${tableDisplay(g)}</td>
     <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
     <td class="col-secondary" style="text-align:center">${g.headcount || 1} 人</td>
@@ -470,6 +581,7 @@ async function loadGuests() {
     <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
     <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
       <button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>
+      ${CAN_EDIT && g.not_in_list==1 ? `<button class="btn btn-sm btn-primary" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}
       ${CAN_EDIT ? `<button class="btn btn-sm" data-guest="${escAttr(JSON.stringify(g))}" onclick="openEdit(JSON.parse(this.dataset.guest))">編輯</button>
       <button class="btn btn-sm btn-danger" onclick="delGuest(${g.id})">刪除</button>` : ''}
     </div></td>
@@ -590,6 +702,11 @@ function openEdit(g) {
   document.getElementById('e-phone').value = g.phone || '';
   document.getElementById('e-note').value = g.note || '';
   fillQuestionnaire('e', g);
+  const rn = document.getElementById('e-rsvp-name');
+  rn.style.display = g.rsvp_name ? 'block' : 'none';
+  rn.textContent = g.rsvp_name ? ('表單填：' + g.rsvp_name) : '';
+  document.getElementById('e-unflag-wrap').style.display = g.not_in_list == 1 ? 'block' : 'none';
+  document.getElementById('e-confirm-in-list').checked = false;
   openModal('modal-edit');
 }
 
@@ -607,10 +724,169 @@ async function updateGuest() {
     rsvp_status: document.getElementById('e-status').value,
     phone: document.getElementById('e-phone').value,
     note: document.getElementById('e-note').value,
+    confirm_in_list: document.getElementById('e-confirm-in-list').checked ? 1 : 0,
     ...q,
   });
   if (r.ok) { closeModal('modal-edit'); loadGuests(); loadStats(); }
   else alert(r.error);
+}
+
+
+// ===== N2 匹配名單（2026-10-21）=====
+const mealText = g => g.meal_pref === 'mixed' ? ('葷 ' + (g.meat_count||0) + ' 素 ' + (g.veg_count||0)) : (g.meal_pref === 'vegetarian' ? '素食' : '葷食');
+const eventText = g => g.event_type === 'full' ? '證婚＋晚宴' : '僅晚宴';
+let mg = { reply: null, listId: 0, preview: null, noteOk: false };
+let mgTimer = null;
+
+function mgShow(n) {
+  [1,2,3].forEach(i => document.getElementById('mg-step' + i).style.display = i === n ? 'block' : 'none');
+}
+function openMerge(g) {
+  mg = { reply: g, listId: 0, preview: null, noteOk: false };
+  document.getElementById('mg-title').textContent = '匹配名單：' + g.name;
+  document.querySelectorAll('.mg-total').forEach(e => e.textContent = '2');
+  document.getElementById('mg-reply-summary').innerHTML = '這筆表單回覆：<strong style="font-weight:500">' + esc(g.name) + '</strong>　'
+    + esc(g.phone || '電話未填') + '　' + (parseInt(g.headcount) || 1) + ' 人　'
+    + '<span class="badge ' + statusBadge[g.rsvp_status] + '">' + statusLabel[g.rsvp_status] + '</span>';
+  document.getElementById('mg-q').value = (g.name || '').slice(0, 1);   // 預設用姓氏搜尋（改名者全名不會相同）
+  document.getElementById('mg-next1').disabled = true;
+  mgShow(1);
+  openModal('modal-merge');
+  mgSearch();
+}
+function mgSearchDebounced() { clearTimeout(mgTimer); mgTimer = setTimeout(mgSearch, 250); }
+async function mgSearch() {
+  const q = document.getElementById('mg-q').value.trim();
+  const box = document.getElementById('mg-cands');
+  const res = await fetch('/wedding/api/guests.php?merge_candidates=1&q=' + encodeURIComponent(q));
+  const d = await res.json();
+  if (!d.ok) { box.innerHTML = '<div style="padding:16px;color:#B23A22">' + esc(d.error || '讀取失敗') + '</div>'; return; }
+  if (!d.data.length) { box.innerHTML = '<div style="padding:16px;color:#8A7D6A;text-align:center">沒有符合的預建賓客（可改用姓名的一部分或電話搜尋）</div>'; return; }
+  box.innerHTML = d.data.map(c => `<div class="mg-cand${mg.listId === parseInt(c.id) ? ' sel' : ''}" data-id="${parseInt(c.id)}" onclick="mgPick(${parseInt(c.id)})">
+      <div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500">${esc(c.name)}${c.rsvp_name ? '　<span class="mg-sub">表單填：' + esc(c.rsvp_name) + '</span>' : ''}</span>
+      <span class="mg-sub">${esc(c.relation || '未分類')}　${esc(c.table_name || '待分配')}　${esc(c.phone || '電話未填')}　${parseInt(c.headcount) || 1} 人</span></div>
+      <span class="badge badge-amber">待確認</span></div>`).join('');
+}
+function mgPick(id) {
+  mg.listId = id;
+  document.querySelectorAll('#mg-cands .mg-cand').forEach(e => e.classList.toggle('sel', parseInt(e.dataset.id) === id));
+  document.getElementById('mg-next1').disabled = false;
+}
+function mgCell(v) { return (v === null || v === undefined || v === '') ? '—' : esc(v); }
+async function mgPreview() {
+  if (!mg.listId) return;
+  const res = await fetch('/wedding/api/guests.php?merge_preview=1&reply_id=' + parseInt(mg.reply.id) + '&list_id=' + mg.listId);
+  const d = await res.json();
+  if (!d.ok) { alert(d.error || '讀取失敗'); return; }
+  const p = d.data; mg.preview = p; mg.noteOk = false;
+  const L = p.list, R = p.reply, N = p.result;
+  document.getElementById('mg-title').textContent = '匹配名單：' + R.name + ' → ' + L.name;
+  document.getElementById('mg-h-list').textContent = '你預建的（' + L.name + '）';
+  document.getElementById('mg-h-reply').textContent = '表單回覆（' + R.name + '）';
+  const total = p.need_note ? '3' : '2';
+  document.querySelectorAll('.mg-total').forEach(e => e.textContent = total);
+  const useR = '<span class="mg-rule">（用回覆的）</span>';
+  const yn = v => v == 1 ? '需要' : '不需要';
+  const baby = g => g.baby_seat == 1 ? ((g.baby_seat_count || 1) + ' 張') : '不需要';
+  const mail = g => g.mail_invite == 1 ? '需要寄送' : '不需要';
+  const noteRule = {admin: '兩邊都有 → 下一步請你決定', reply: '（用回覆的）', list: '（保留你的）', empty: ''}[p.rules.note];
+  const rows = [
+    ['姓名', mgCell(L.name), mgCell(R.name), mgCell(L.name) + (N.rsvp_name ? '<span class="mg-rule">表單填：' + esc(N.rsvp_name) + '</span>' : '')],
+    ['關係', mgCell(L.relation), mgCell(R.relation), mgCell(N.relation) + '<span class="mg-rule">（' + (p.rules.relation === 'reply' ? '你沒填，採用回覆那筆的分類' : '保留你的；你沒填時才用回覆那筆的分類') + '）</span>'],
+    ['桌次', mgCell(L.table_name || '待分配'), '—', mgCell(L.table_name || '待分配') + '<span class="mg-rule">（保留預建名單桌次）</span>'],
+    ['電話', mgCell(L.phone), mgCell(R.phone), mgCell(N.phone) + useR],
+    ['出席／人數', statusLabel[L.rsvp_status] + '／' + (L.headcount||1) + ' 人', statusLabel[R.rsvp_status] + '／' + (R.headcount||1) + ' 人', statusLabel[N.rsvp_status] + '／' + (N.headcount||1) + ' 人' + useR],
+    ['活動／餐點', eventText(L) + '／' + mealText(L), eventText(R) + '／' + mealText(R), eventText(N) + '／' + mealText(N) + useR],
+    ['嬰兒椅／喜帖', baby(L) + '／' + mail(L), baby(R) + '／' + mail(R), baby(N) + '／' + mail(N) + useR],
+    ['報到 QR', '舊碼（作廢）', '賓客手上的碼', '賓客手上的碼' + useR],
+    ['報到狀態', L.checked_in == 1 ? '已報到' : '未到', R.checked_in == 1 ? '已報到' : '未到', (N.checked_in == 1 ? '已報到' : '未到') + useR],
+    ['回覆時間', '尚未回覆', R.rsvp_replied_at ? fmtDT(R.rsvp_replied_at) : fmtDT(R.created_at), N.rsvp_replied_at ? fmtDT(N.rsvp_replied_at) + useR : '—'],
+    ['備註', mgCell(L.note), mgCell(R.note), p.rules.note === 'admin' ? '<span style="color:#854F0B">' + noteRule + '</span>' : mgCell(N.note) + (noteRule ? '<span class="mg-rule">' + noteRule + '</span>' : '')],
+  ];
+  document.getElementById('mg-cmp-body').innerHTML = rows.map(r => '<tr><td>' + r[0] + '</td><td data-k="你預建的">' + r[1] + '</td><td data-k="表單回覆">' + r[2] + '</td><td data-k="匹配後">' + r[3] + '</td></tr>').join('');
+  const w = document.getElementById('mg-warning');
+  w.style.display = p.warning ? 'block' : 'none';
+  w.textContent = p.warning ? ('提醒：' + p.warning) : '';
+  document.getElementById('mg-next2').textContent = p.need_note ? '下一步：確認備註' : '確認匹配';
+  if (p.need_note) {
+    document.getElementById('mg-n-list-h').textContent = '你預建的（' + L.name + '）';
+    document.getElementById('mg-n-reply-h').textContent = '表單回覆（' + R.name + '）';
+    document.getElementById('mg-n-list').textContent = L.note;
+    document.getElementById('mg-n-reply').textContent = R.note;
+    document.getElementById('mg-note').value = String(L.note).trim() + '／' + String(R.note).trim();
+    mgNoteChanged();
+  }
+  mgShow(2);
+}
+function mgNext2() {
+  if (mg.preview && mg.preview.need_note) { mgShow(3); return; }
+  mgDoMerge();
+}
+function mgNoteChanged() {
+  mg.noteOk = false;
+  document.getElementById('mg-do').disabled = true;
+  const st = document.getElementById('mg-note-state');
+  st.style.color = '#B23A22';
+  st.textContent = '尚未確認備註：按「確認備註」後，「確認匹配」才能按。';
+}
+function mgConfirmNote() {
+  mg.noteOk = true;
+  document.getElementById('mg-do').disabled = false;
+  const st = document.getElementById('mg-note-state');
+  st.style.color = '#3B6D11';
+  st.textContent = '已確認備註；若再修改需要重新確認。';
+}
+async function mgDoMerge() {
+  const p = mg.preview;
+  if (!p) return;
+  if (p.need_note && !mg.noteOk) { alert('請先確認備註'); return; }
+  if (!confirm('確定把「' + p.reply.name + '」的回覆匹配到「' + p.list.name + '」？\n匹配後回覆那筆會併入預建名單，無法自動復原。')) return;
+  const body = { action: 'merge', reply_id: p.reply.id, list_id: p.list.id, version: p.version };
+  if (p.need_note) body.note_final = document.getElementById('mg-note').value;
+  const r = await api('/wedding/api/guests.php', body);
+  if (r.ok) { closeModal('modal-merge'); loadGuests(); loadStats(); alert('匹配完成'); }
+  else alert(r.error || '匹配失敗');
+}
+
+// ===== N3 L1 修改紀錄（只限最高權限）=====
+const LOG_ACTION = {reply: '表單回覆', status: '改狀態', merge: '匹配名單', unflag: '移除「不在名單中」標籤'};
+const LOG_FIELD = {rsvp_status: 'RSVP 狀態', not_in_list: '不在名單中', name: '姓名', rsvp_name: '表單填寫姓名', phone: '電話',
+  headcount: '出席人數', event_type: '活動類型', meal_pref: '餐點', meat_count: '葷食人數', veg_count: '素食人數',
+  baby_seat: '嬰兒座椅', baby_seat_count: '嬰兒座椅張數', mail_invite: '紙本喜帖', mail_recipient: '喜帖收件人',
+  mail_address: '喜帖地址', note: '備註'};
+function logVal(f, v) {
+  if (v === null || v === undefined || v === '') return '（空白）';
+  if (f === 'rsvp_status') return statusLabel[v] || v;
+  if (f === 'event_type') return v === 'full' ? '證婚＋晚宴' : '僅晚宴';
+  if (f === 'meal_pref') return ({normal: '葷食', vegetarian: '素食', mixed: '葷素皆有'})[v] || v;
+  if (f === 'not_in_list' || f === 'baby_seat' || f === 'mail_invite') return v == 1 ? '是' : '否';
+  return String(v);
+}
+async function openLogs(gid) {
+  closeDetailModal();
+  document.getElementById('lg-title').textContent = '修改紀錄：' + (guestNameById[gid] || '');
+  const body = document.getElementById('lg-body');
+  body.innerHTML = '<div style="color:#8A7D6A;padding:12px;text-align:center">讀取中…</div>';
+  openModal('modal-logs');
+  const res = await fetch('/wedding/api/guests.php?logs=1&guest_id=' + parseInt(gid));
+  const d = await res.json();
+  if (!d.ok) { body.innerHTML = '<div style="color:#B23A22;padding:12px">' + esc(d.error || '讀取失敗') + '</div>'; return; }
+  if (!d.data.length) { body.innerHTML = '<div style="color:#8A7D6A;padding:12px;text-align:center">尚無修改紀錄（此功能上線後才開始記錄）</div>'; return; }
+  body.innerHTML = d.data.map(l => {
+    const who = l.source === 'form' ? '賓客表單' : ('後台：' + (l.user_name || '（帳號已刪除）'));
+    const det = l.detail || {};
+    let lines = [];
+    if (l.action === 'merge') lines.push('「' + esc(det.reply_name || '') + '」的表單回覆併入「' + esc(det.list_name || '') + '」');
+    if (l.action === 'reply' && det.path === 'new') lines.push('不在名單中，新增一筆');
+    const ch = det.changes || {};
+    Object.keys(ch).forEach(f => {
+      lines.push(esc(LOG_FIELD[f] || f) + '：' + esc(logVal(f, ch[f][0])) + ' → ' + esc(logVal(f, ch[f][1])));
+    });
+    return '<div class="lg-item"><div class="lg-head"><span class="badge badge-gray">' + esc(LOG_ACTION[l.action] || l.action) + '</span>'
+      + '<span>' + esc(who) + '</span><span class="lg-time">' + fmtDT(l.created_at) + '</span>'
+      + (l.guest_name && l.guest_name !== guestNameById[gid] ? '<span class="lg-time">（當時姓名：' + esc(l.guest_name) + '）</span>' : '')
+      + '</div>' + (lines.length ? '<div class="lg-ch">' + lines.join('<br>') + '</div>' : '') + '</div>';
+  }).join('');
 }
 
 async function delGuest(id) {

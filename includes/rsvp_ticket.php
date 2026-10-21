@@ -85,9 +85,10 @@ const RSVP_DUP_MSG     = '您的資料需要新人協助確認，請聯繫新人
 const RSVP_PHONE_MSG   = '請輸入正確的手機號碼（09開頭，共10碼數字）';
 
 function rsvp_resolve(PDO $db, int $wid, string $name, string $phone): array {
-    $q = $db->prepare("SELECT id FROM guests WHERE wedding_id=? AND name=? AND phone=?
+    // 2026-10-21（N2）：匹配後姓名可能存在 rsvp_name（表單填寫的姓名），也算已填寫；其餘判斷順序不變
+    $q = $db->prepare("SELECT id FROM guests WHERE wedding_id=? AND (name=? OR rsvp_name=?) AND phone=?
         AND (rsvp_status <> 'pending' OR not_in_list = 1) LIMIT 1");
-    $q->execute([$wid, $name, $phone]);
+    $q->execute([$wid, $name, $name, $phone]);
     if ($q->fetch()) return ['type' => 'already'];
 
     $q = $db->prepare("SELECT id FROM guests WHERE wedding_id=? AND name=? AND phone=?

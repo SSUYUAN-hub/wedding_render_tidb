@@ -178,7 +178,7 @@ require_once __DIR__ . '/../includes/layout.php';
         <th style="text-align:center">姓名</th><th style="text-align:center">電話</th><th class="col-secondary" style="text-align:center">活動類型</th><th class="col-secondary" style="text-align:center">關係</th><th class="col-secondary" style="text-align:center">出席人數</th><th class="col-secondary" style="text-align:center">餐點</th><th class="col-secondary" style="text-align:center">嬰兒座椅</th><th class="col-secondary" style="text-align:center">紙本喜帖</th><th class="col-secondary">備註</th><th class="col-secondary" style="text-align:center">回覆時間</th><th style="text-align:center">操作</th></tr></thead>
       <tbody>
         <?php
-        $recent = $db->prepare("SELECT * FROM guests WHERE wedding_id=? AND rsvp_status='confirmed' ORDER BY created_at DESC LIMIT 50");
+        $recent = $db->prepare("SELECT * FROM guests WHERE wedding_id=? AND rsvp_status='confirmed' ORDER BY (rsvp_replied_at IS NULL), rsvp_replied_at DESC, created_at DESC LIMIT 50");   // N3（2026-10-21）：依回覆時間排序
         $recent->execute([$wid]);
         foreach ($recent->fetchAll() as $g):
           $mealLabel = '葷食'; $mealBadge = 'badge-gray';
@@ -188,6 +188,7 @@ require_once __DIR__ . '/../includes/layout.php';
           $eventBadge = $g['event_type']==='full' ? 'badge-purple' : 'badge-gray';
         ?>
         <?php
+          $repliedAt = $g['rsvp_replied_at'] ? date('m/d H:i', strtotime($g['rsvp_replied_at'])) : '尚未回覆';   // N3
           $mailInviteVal = $g['mail_invite'] ? '<span class="badge badge-purple">需要寄送</span>' : '—';
           $rowPairs = [
             '活動類型' => '<span class="badge '.$eventBadge.'">'.$eventLabel.'</span>',
@@ -197,12 +198,12 @@ require_once __DIR__ . '/../includes/layout.php';
             '嬰兒座椅' => $g['baby_seat'] ? '<span class="badge badge-amber">'.(int)$g['baby_seat_count'].' 張</span>' : '—',
             '紙本喜帖' => $mailInviteVal,
             '備註'     => (htmlspecialchars($g['note']??'') ?: '—'),
-            '回覆時間' => date('m/d H:i', strtotime($g['created_at'])),
+            '回覆時間' => $repliedAt,
           ];
         ?>
         <tr>
           <?php if (hasEditPermission()): ?><td class="bulk-static-col" style="text-align:center"><input type="checkbox" class="bulk-chk" onchange="toggleRowSelect(<?= (int)$g['id'] ?>, this)"></td><?php endif; ?>
-          <td style="text-align:center"><strong style="font-weight:500;"><?= htmlspecialchars($g['name']) ?></strong><?= $g['not_in_list']==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : '' ?></td>
+          <td style="text-align:center"><strong style="font-weight:500;"><?= htmlspecialchars($g['name']) ?></strong><?= !empty($g['rsvp_name']) ? '<div style="font-size:11px;color:#8A7D6A">表單填：'.htmlspecialchars($g['rsvp_name']).'</div>' : '' ?><?= $g['not_in_list']==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : '' ?></td>
           <td style="color:#74695C;font-size:12px;text-align:center"><?= htmlspecialchars($g['phone']??'—') ?></td>
           <td class="col-secondary" style="text-align:center"><span class="badge <?= $eventBadge ?>"><?= $eventLabel ?></span></td>
           <td class="col-secondary" style="text-align:center"><span class="badge badge-gray"><?= htmlspecialchars($g['relation']??'—') ?></span></td>
@@ -211,7 +212,7 @@ require_once __DIR__ . '/../includes/layout.php';
           <td class="col-secondary" style="text-align:center"><?= $g['baby_seat'] ? '<span class="badge badge-amber">'.(int)$g['baby_seat_count'].' 張</span>' : '—' ?></td>
           <td class="col-secondary" style="text-align:center"><?= $mailInviteVal ?></td>
           <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px"><?= htmlspecialchars($g['note']??'—') ?: '—' ?></td>
-          <td class="col-secondary" style="text-align:center;color:#8A7D6A;font-size:12px"><?= date('m/d H:i', strtotime($g['created_at'])) ?></td>
+          <td class="col-secondary" style="text-align:center;color:#8A7D6A;font-size:12px"><?= $repliedAt ?></td>
           <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
             <button class="btn btn-sm" data-detail="<?= htmlspecialchars(json_encode($rowPairs, JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>" data-title="<?= htmlspecialchars($g['name']) ?>" onclick="showDetailModal(this)">詳細</button>
             <?php if (hasEditPermission()): ?>

@@ -96,8 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $q = '%'.trim($_GET['q'] ?? '').'%';
         $stmt = $db->prepare("SELECT g.*, t.name AS table_name FROM guests g
             LEFT JOIN tables_setup t ON t.id = g.table_id
-            WHERE g.wedding_id=? AND g.head_table_count = 0 AND g.name LIKE ? ORDER BY g.name LIMIT 20");
-        $stmt->execute([$wid, $q]);
+            WHERE g.wedding_id=? AND g.head_table_count = 0 AND (g.name LIKE ? OR g.rsvp_name LIKE ?) ORDER BY g.name LIMIT 20");
+        $stmt->execute([$wid, $q, $q]);
         jsonOk($stmt->fetchAll());
     }
 
@@ -136,7 +136,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 . " AND g.rsvp_status IN (" . implode(',', array_fill(0, count($statuses), '?')) . ")";
         $params = [$wid, ...$statuses];
         if ($q !== '') {
-            $where .= " AND g.name LIKE ?";
+            $where .= " AND (g.name LIKE ? OR g.rsvp_name LIKE ?)";   // N2：也搜表單填寫的姓名
+            $params[] = '%' . $q . '%';
             $params[] = '%' . $q . '%';
         } elseif ($relTop === 'none') {
             $where .= " AND g.relation_type_id IS NULL";
@@ -156,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $cnt->execute($params);
         $total = (int)$cnt->fetchColumn();
 
-        $st = $db->prepare("SELECT g.id, g.name, g.relation, g.rsvp_status, g.headcount, g.head_table_count,
+        $st = $db->prepare("SELECT g.id, g.name, g.rsvp_name, g.relation, g.rsvp_status, g.headcount, g.head_table_count,
                    (g.headcount - g.head_table_count) AS seatable_headcount, g.baby_seat, g.baby_seat_count,
                    t.name AS table_name
             FROM guests g LEFT JOIN tables_setup t ON t.id = g.table_id AND t.wedding_id = g.wedding_id
@@ -168,8 +169,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // 未分配座位的賓客（搜尋）：扣掉主桌人數後還有剩餘才列出
     if (isset($_GET['unassigned'])) {
         $q = '%'.trim($_GET['q'] ?? '').'%';
-        $stmt = $db->prepare("SELECT *, headcount, (headcount - head_table_count) AS seatable_headcount FROM guests WHERE wedding_id=? AND table_id IS NULL AND (headcount - head_table_count) > 0 AND name LIKE ? ORDER BY name LIMIT 20");
-        $stmt->execute([$wid, $q]);
+        $stmt = $db->prepare("SELECT *, headcount, (headcount - head_table_count) AS seatable_headcount FROM guests WHERE wedding_id=? AND table_id IS NULL AND (headcount - head_table_count) > 0 AND (name LIKE ? OR rsvp_name LIKE ?) ORDER BY name LIMIT 20");
+        $stmt->execute([$wid, $q, $q]);
         jsonOk($stmt->fetchAll());
     }
 

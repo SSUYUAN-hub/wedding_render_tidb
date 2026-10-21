@@ -28,7 +28,7 @@ if (!isset($defs[$field])) {
 
 $pageTitle = $defs[$field]['title'];
 
-$stmt = $db->prepare("SELECT * FROM guests WHERE wedding_id=? AND {$defs[$field]['where']} ORDER BY created_at DESC");
+$stmt = $db->prepare("SELECT * FROM guests WHERE wedding_id=? AND {$defs[$field]['where']} ORDER BY (rsvp_replied_at IS NULL), rsvp_replied_at DESC, created_at DESC");   // N3（2026-10-21）：依回覆時間排序
 $stmt->execute([$wid]);
 $guests = $stmt->fetchAll();
 
@@ -123,7 +123,7 @@ function goBackRsvp() {
             </span>
           </td>
           <td class="hint-col" id="updated-<?= (int)$g['id'] ?>" style="color:#8A7D6A;font-size:12px"><?= $mUpdated ?></td>
-          <td style="color:#8A7D6A;font-size:12px"><?= date('m/d H:i', strtotime($g['created_at'])) ?></td>
+          <td style="color:#8A7D6A;font-size:12px"><?= $g['rsvp_replied_at'] ? date('m/d H:i', strtotime($g['rsvp_replied_at'])) : '尚未回覆' ?></td>
         </tr>
         <?php endforeach; ?>
 
@@ -175,7 +175,7 @@ function goBackRsvp() {
           <td style="text-align:center"><span class="badge badge-amber"><?= (int)$g['baby_seat_count'] ?> 張</span></td>
           <?php endif; ?>
 
-          <td style="color:#8A7D6A;font-size:12px"><?= date('m/d H:i', strtotime($g['created_at'])) ?></td>
+          <td style="color:#8A7D6A;font-size:12px"><?= $g['rsvp_replied_at'] ? date('m/d H:i', strtotime($g['rsvp_replied_at'])) : '尚未回覆' ?></td>
         </tr>
         <?php endforeach; ?>
 

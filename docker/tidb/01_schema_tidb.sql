@@ -4,6 +4,7 @@
 --   2. whos 表：ENGINE=InnoDB、表預設字元集 utf8mb4／utf8mb4_general_ci（原為 MyISAM／latin1；types 欄位維持明確的 utf8mb4_unicode_ci，其他欄位皆為數字，資料與行為不變）。
 --   3. 各表 AUTO_ID_CACHE=1：自動編號與 MariaDB 一樣連續遞增，不成批跳號。
 -- 舊站與本機示範庫不使用此檔。
+-- 2026-10-21（N1～N3）：guests 加 rsvp_name、rsvp_replied_at，新增 guest_logs；已上線的正式庫以 docker/migrations/20261021_guest_reply_fields_1_schema.sql 變更，本檔供日後全新建立時使用。
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
@@ -50,6 +51,7 @@ CREATE TABLE `guests` (
   `checkin_token` varchar(32) DEFAULT NULL,
   `wedding_id` int(11) NOT NULL,
   `name` varchar(50) NOT NULL,
+  `rsvp_name` varchar(50) DEFAULT NULL,
   `phone` varchar(20) DEFAULT NULL,
   `email` varchar(100) DEFAULT NULL,
   `table_id` int(11) DEFAULT NULL,
@@ -74,10 +76,25 @@ CREATE TABLE `guests` (
   `relation_type_id` int(11) DEFAULT NULL,
   `not_in_list` tinyint(1) NOT NULL DEFAULT 0,
   `head_table_count` int(11) NOT NULL DEFAULT 0,
+  `rsvp_replied_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_checkin_token` (`checkin_token`),
   KEY `wedding_id` (`wedding_id`),
   KEY `table_id` (`table_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AUTO_ID_CACHE=1;
+
+CREATE TABLE `guest_logs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `wedding_id` int(11) NOT NULL,
+  `guest_id` int(11) DEFAULT NULL,
+  `guest_name` varchar(50) DEFAULT NULL,
+  `source` enum('form','admin') NOT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `action` enum('reply','status','merge','unflag') NOT NULL,
+  `detail` text DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `wedding_guest` (`wedding_id`, `guest_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AUTO_ID_CACHE=1;
 
 CREATE TABLE `push_subscriptions` (
