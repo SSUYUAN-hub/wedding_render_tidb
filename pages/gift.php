@@ -81,7 +81,6 @@ require_once __DIR__ . '/../includes/layout.php';
 const CSRF = <?= json_encode(csrfToken()) ?>;
 const CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
 const methodLabel = {cash:'現金', envelope:'紅包', transfer:'轉帳', other:'其他'};
-const avatarColors = [['#E1F5EE','#3B6D11'],['#F3E9D4','#7A6547'],['#FAEEDA','#854F0B'],['#FBEAF0','#993556'],['#E6F1FB','#185FA5']];
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 let selectMode = false;
@@ -150,7 +149,6 @@ async function loadGifts() {
   lastGiftIds = data.data.map(g => g.id);
   if (!data.data.length) { tbody.innerHTML=`<tr><td colspan="${colspan}" style="text-align:center;color:#8A7D6A;padding:24px">尚無禮金記錄</td></tr>`; updateBulkBar(); return; }
   tbody.innerHTML = data.data.map((g,i)=>{
-    const [bg,fg] = avatarColors[i%5];
     const selected = selectedIds.has(g.id);
     const pairs = {
       '關係': esc(g.relation||'—'),
@@ -159,10 +157,7 @@ async function loadGifts() {
     };
     return `<tr${selected ? ' class="row-selected"' : ''}>
       ${selectMode ? `<td style="text-align:center"><input type="checkbox" class="bulk-chk" ${selected ? 'checked' : ''} onchange="toggleRowSelect(${g.id}, this)"></td>` : ''}
-      <td style="text-align:center"><div style="display:flex;align-items:center;justify-content:center;gap:10px">
-        <div class="avatar" style="background:${bg};color:${fg}">${esc(g.guest_name[0])}</div>
-        ${esc(g.guest_name)}
-      </div></td>
+      <td style="text-align:center">${esc(g.guest_name)}</td>
       <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation||'—')}</td>
       <td style="text-align:center"><strong style="font-weight:500">$${Number(g.amount).toLocaleString()}</strong></td>
       <td class="col-secondary" style="text-align:center"><span class="badge badge-gray">${methodLabel[g.method]||g.method}</span></td>
