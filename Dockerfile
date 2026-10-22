@@ -1,6 +1,7 @@
 # 婚禮系統執行映像（階段三）。本機與 Render 共用同一份。
+# 2026-10-22（S1）：PHP 8.3.35 → 8.3.36，修補 PHP2Shell（CVE-2026-109618、CVE-2026-109619）
 # 機密一律不寫入映像：執行時由環境變數（Render Environment／本機 --env-file）提供。
-FROM php:8.3.35-apache AS base
+FROM php:8.3.36-apache AS base
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libzip-dev \
  && docker-php-ext-install pdo_mysql zip \
