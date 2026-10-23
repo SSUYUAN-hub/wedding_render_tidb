@@ -51,7 +51,7 @@ function closeSidebar(){
     <button class="sidebar-close-btn" onclick="closeSidebar()"><i class="ti ti-x"></i></button>
     <div class="sidebar-logo">
       <span>💍 婚禮管理</span>
-      <small><?= htmlspecialchars($wedding['bride'] ?? '') ?> × <?= htmlspecialchars($wedding['groom'] ?? '') ?></small>
+      <small><?= htmlspecialchars($wedding['groom'] ?? '') ?> × <?= htmlspecialchars($wedding['bride'] ?? '') ?></small>
     </div>
     <?php
     $nav = [
@@ -61,11 +61,13 @@ function closeSidebar(){
       ['checkin', 'ti-scan',        '現場報到',  '/wedding/pages/checkin.php'],
       ['gift',    'ti-gift',        '禮金登記',  '/wedding/pages/gift.php'],
       ['budget',  'ti-chart-pie',   '預算追蹤',  '/wedding/pages/budget.php'],
+      ['wedding', 'ti-heart',       '婚禮資料',  '/wedding/pages/wedding.php'],
       ['account', 'ti-users-group', '帳號管理',  '/wedding/pages/account.php'],
     ];
     $current = basename($_SERVER['PHP_SELF'], '.php');
     foreach ($nav as [$key, $icon, $label, $href]):
-      if (!hasPermission($key)) continue;
+      // W1：婚禮資料不是功能權限，只看是否為最高權限
+      if ($key === 'wedding' ? !isAdmin() : !hasPermission($key)) continue;
       $active = ($current === $key || ($key === 'seats' && $current === 'seat_queue') || ($key === 'guests' && $current === 'guests_import')) ? ' active' : '';
     ?>
     <a class="nav-item<?= $active ?>" href="<?= $href ?>">

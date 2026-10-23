@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/wedding_info.php';
 
 if (!empty($_SESSION['user_id'])) {
     header('Location: /wedding/pages/guests.php');
@@ -28,13 +29,15 @@ $dateDisplayEn = $ts ? date('Y.m.d', $ts) . ' ' . $weekdayEn[date('w', $ts)] : '
 $dateDisplayZh = $ts ? date('Y.m.d', $ts) . '（' . $weekdayZh[date('w', $ts)] . '）' : '';
 $dateDisplayShort = $ts ? date('Y.m.d', $ts) : '';
 
-// 農曆日期沒有資料庫欄位可換算，手動填入；若婚期異動請一併更新此欄
-$lunarDisplay = '農曆十月廿八';
-
-// 場地地址／電話目前資料庫沒有對應欄位，暫以實際場地資訊手動填入
-$venueAddress = '宜蘭縣五結鄉公園二路15號';
-$venuePhone   = '+886 3 9605-388';
-$mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($venueAddress) . '&travelmode=driving';
+// W1（2026-10-23）：以下改由後台「婚禮資料」頁管理（農曆依婚禮日期自動換算）
+$w1 = $wedding ?: [];
+$lunarDisplay = wedding_lunar($weddingDateRaw);
+$venueAddress = wedding_full_address($w1);
+$venuePhone   = trim((string)($w1['venue_phone'] ?? ''));
+$mapsUrl      = wedding_maps_url($w1);
+$drivingNote  = trim((string)($w1['driving_note'] ?? ''));
+$cityShort    = wedding_city_short($w1['venue_county'] ?? null);
+$heroLocation = ($cityShort !== '' && $venue !== '' ? htmlspecialchars($cityShort) . '・' : '') . $venue;
 ?>
 <!DOCTYPE html>
 <html lang="zh-Hant">
@@ -302,11 +305,11 @@ $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode(
       <div class="hero-copy">
         <div class="hero-content">
           <div class="hero-pretitle">To Our Special People</div>
-          <h1 class="hero-names">林思遠 <span class="name-amp">&amp;</span> 詹佳蓁</h1>
+          <h1 class="hero-names"><?= $groom ?> <span class="name-amp">&amp;</span> <?= $bride ?></h1>
           <div class="hero-english">Our Wedding</div>
           <div class="hero-script">Better Together</div>
           <div class="hero-date"><?= $dateDisplayEn ?></div>
-          <div class="hero-location">宜蘭・<?= $venue ?></div>
+          <div class="hero-location"><?= $heroLocation ?></div>
           <p class="hero-description">
             一段旅程，兩個人，從相遇到相伴。<br>
             這一次，我們想邀請你，一起見證這個重要的時刻。
@@ -388,7 +391,7 @@ $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode(
               <div class="info-main"><?= $venue ?></div>
               <div class="info-sub"><?= htmlspecialchars($venueAddress) ?></div>
               <div style="margin-top:18px">
-                <a href="<?= htmlspecialchars($mapsUrl) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm">查看地圖 →</a>
+                <?php if ($mapsUrl !== ''): ?><a href="<?= htmlspecialchars($mapsUrl) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm">查看地圖 →</a><?php endif; ?>
               </div>
             </div>
           </div>
@@ -463,19 +466,21 @@ $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode(
           <div class="section-line"></div>
           <h3 style="margin-top:26px"><?= $venue ?></h3>
           <p><?= htmlspecialchars($venueAddress) ?></p>
-          <p class="phone">Tel. <?= htmlspecialchars($venuePhone) ?></p>
-          <a class="btn btn-outline" href="<?= htmlspecialchars($mapsUrl) ?>" target="_blank" rel="noopener">查看地圖 →</a>
+          <?php if ($venuePhone !== ''): ?><p class="phone">Tel. <?= htmlspecialchars($venuePhone) ?></p><?php endif; ?>
+          <?php if ($mapsUrl !== ''): ?><a class="btn btn-outline" href="<?= htmlspecialchars($mapsUrl) ?>" target="_blank" rel="noopener">查看地圖 →</a><?php endif; ?>
 
           <div class="transport-item">
             <div class="transport-icon"><i class="ti ti-car"></i></div>
             <div>
               <strong>開車</strong>
-              <span>國道 5 號下羅東交流道，接北宜快速道路往五結方向，沿公園二路即可抵達飯店，車程約 15 分鐘。</span>
+              <?php if ($drivingNote !== ''): ?><span><?= nl2br(htmlspecialchars($drivingNote)) ?></span><?php endif; ?>
+              <?php if ($mapsUrl !== ''): ?>
               <div class="maps-btn">
                 <a class="btn btn-outline btn-sm" href="<?= htmlspecialchars($mapsUrl) ?>" target="_blank" rel="noopener">
                   <i class="ti ti-navigation"></i> 開啟導航
                 </a>
               </div>
+              <?php endif; ?>
               <div class="parking-guide">
                 <strong>停車場指引</strong>
                 <p>可參考下圖查看飯店入口與各停車場位置。</p>
