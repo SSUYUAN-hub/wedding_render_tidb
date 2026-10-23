@@ -6,10 +6,12 @@ $db  = getDB();
 $wid = currentWeddingId();
 
 $field = $_GET['field'] ?? '';
+require_once __DIR__ . '/../includes/guest_side.php';   // G3（2026-10-23）
 
 $defs = [
-  'side_groom'   => ['title' => '男方親友名單',     'where' => "relation = '男方親友' AND rsvp_status='confirmed'"],
-  'side_bride'   => ['title' => '女方親友名單',     'where' => "relation = '女方親友' AND rsvp_status='confirmed'"],
+  // G3（2026-10-23）：男方／女方改依賓客分類判斷（規則見 includes/guest_side.php），與 RSVP 統計數字一致
+  'side_groom'   => ['title' => '男方親友名單',     'where' => guest_side_cond('男方') . " AND rsvp_status='confirmed'"],
+  'side_bride'   => ['title' => '女方親友名單',     'where' => guest_side_cond('女方') . " AND rsvp_status='confirmed'"],
   'event_full'   => ['title' => '證婚＋晚宴名單',   'where' => "event_type = 'full' AND rsvp_status='confirmed'"],
   'event_dinner' => ['title' => '僅晚宴名單',       'where' => "event_type = 'dinner' AND rsvp_status='confirmed'"],
   'meal_meat'    => ['title' => '葷食名單',         'where' => "meal_pref IN ('normal','mixed') AND rsvp_status='confirmed'"],
@@ -28,7 +30,7 @@ if (!isset($defs[$field])) {
 
 $pageTitle = $defs[$field]['title'];
 
-$stmt = $db->prepare("SELECT * FROM guests WHERE wedding_id=? AND {$defs[$field]['where']} ORDER BY (rsvp_replied_at IS NULL), rsvp_replied_at DESC, created_at DESC");   // N3（2026-10-21）：依回覆時間排序
+$stmt = $db->prepare("SELECT g.* FROM guests g" . guest_side_join() . "WHERE g.wedding_id=? AND {$defs[$field]['where']} ORDER BY (rsvp_replied_at IS NULL), rsvp_replied_at DESC, created_at DESC");   // N3（2026-10-21）：依回覆時間排序
 $stmt->execute([$wid]);
 $guests = $stmt->fetchAll();
 

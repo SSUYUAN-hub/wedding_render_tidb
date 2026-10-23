@@ -16,9 +16,15 @@ $rows    = $s->fetchAll();
 $statMap = array_column($rows, 'cnt', 'rsvp_status');
 $total   = array_sum($statMap);
 
-$side = $db->prepare("SELECT relation, COUNT(*) AS cnt FROM guests WHERE wedding_id=? AND rsvp_status='confirmed' GROUP BY relation");
+// G3（2026-10-23）：出席者來源改依賓客分類判斷男方／女方（規則見 includes/guest_side.php），數字為已確認出席的人數
+require_once __DIR__ . '/../includes/guest_side.php';
+$side = $db->prepare("SELECT
+    COALESCE(SUM(CASE WHEN " . guest_side_cond('男方') . " THEN g.headcount ELSE 0 END),0) AS groom,
+    COALESCE(SUM(CASE WHEN " . guest_side_cond('女方') . " THEN g.headcount ELSE 0 END),0) AS bride
+    FROM guests g" . guest_side_join() . "WHERE g.wedding_id=? AND g.rsvp_status='confirmed'");
 $side->execute([$wid]);
-$sideMap = array_column($side->fetchAll(), 'cnt', 'relation');
+$sr = $side->fetch();
+$sideMap = ['男方親友' => (int)$sr['groom'], '女方親友' => (int)$sr['bride']];
 
 $mealRow = $db->prepare("SELECT
     COALESCE(SUM(CASE WHEN meal_pref='normal' THEN headcount WHEN meal_pref='mixed' THEN meat_count ELSE 0 END),0) AS meat,
