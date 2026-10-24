@@ -35,7 +35,8 @@ $mealRow   = $mealRow->fetch();
 $meatTotal = (int)$mealRow['meat'];
 $vegTotal  = (int)$mealRow['veg'];
 
-$event = $db->prepare("SELECT event_type, COUNT(*) AS cnt FROM guests WHERE wedding_id=? AND rsvp_status='confirmed' GROUP BY event_type");
+// G4（2026-10-25）：活動類型改用已確認出席的人數合計（原本是回覆筆數）
+$event = $db->prepare("SELECT event_type, COALESCE(SUM(headcount),0) AS cnt FROM guests WHERE wedding_id=? AND rsvp_status='confirmed' GROUP BY event_type");
 $event->execute([$wid]);
 $eventMap = array_column($event->fetchAll(), 'cnt', 'event_type');
 
@@ -123,7 +124,7 @@ require_once __DIR__ . '/../includes/layout.php';
           </div>
         </div>
         <div style="margin-bottom:16px">
-          <div style="font-size:12px;color:#8A7D6A;margin-bottom:8px">活動類型</div>
+          <div style="font-size:12px;color:#8A7D6A;margin-bottom:8px">活動類型（人數）</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
             <a href="/wedding/pages/rsvp_field.php?field=event_full" style="text-decoration:none;color:inherit;display:block;padding:10px;background:#F8F4EC;border-radius:8px;text-align:center;cursor:pointer;transition:background .15s ease,transform .15s ease,box-shadow .15s ease" onmouseover="this.style.background='#F0E7D4';this.style.transform='translateY(-2px)';this.style.boxShadow='0 4px 10px rgba(26,23,16,0.08)'" onmouseout="this.style.background='#F8F4EC';this.style.transform='';this.style.boxShadow='none'">
               <div style="font-size:18px;font-weight:500"><?= $eventMap['full']??0 ?></div>
