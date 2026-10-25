@@ -2,8 +2,10 @@
 // 第 4b 批（2026-10-18）：回傳內容不變，另附比對憑證；拒絕其他網站發起的請求
 // 2026-10-19：改只收 POST（電話放本文）；先擋已填寫、再對應姓名＋電話精確相符者，最後才是原本的姓名比對（rsvp_resolve）
 require_once __DIR__ . '/../includes/rsvp_ticket.php';
+require_once __DIR__ . '/../includes/rsvp_gate.php';
 require_once __DIR__ . '/../includes/rate_limit.php';
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
     header('Allow: POST');
@@ -17,6 +19,7 @@ if (!$rl['ok']) rl_json_429($rl['retry'], '操作太頻繁，請稍後再試');
 
 $wid  = 1;
 $db   = getDB();
+rsvp_require_open($db, $wid);
 $rawName  = $_POST['name']  ?? '';
 $rawPhone = $_POST['phone'] ?? '';
 if (!is_string($rawName) || !is_string($rawPhone)) {

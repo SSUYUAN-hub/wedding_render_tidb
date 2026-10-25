@@ -154,6 +154,7 @@ CREATE TABLE `weddings` (
   `venue_phone` varchar(30) DEFAULT NULL,
   `maps_url` varchar(500) DEFAULT NULL,
   `driving_note` text DEFAULT NULL,
+  `rsvp_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `total_budget` int(11) DEFAULT 0,
   `note` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),

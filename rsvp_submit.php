@@ -3,11 +3,13 @@
 // 2026-10-19：交易內先依 rsvp_resolve 判斷（已填寫 → 姓名＋電話精確對應 → 原本姓名比對），使用者決定
 // 2026-10-21（N3）：三種寫入路徑都記回覆時間 rsvp_replied_at，並在同一交易寫一筆「表單回覆」修改紀錄；判斷順序與訊息不變
 require_once __DIR__ . '/includes/rsvp_ticket.php';
+require_once __DIR__ . '/includes/rsvp_gate.php';
 require_once __DIR__ . '/includes/rate_limit.php';
 require_once __DIR__ . '/includes/guest_log.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['ok' => false, 'error' => '無效請求']);
@@ -20,6 +22,7 @@ if (!$rl['ok']) rl_json_429($rl['retry'], '操作太頻繁，請稍後再試');
 
 $wid        = 1;
 $db         = getDB();
+rsvp_require_open($db, $wid);
 $name       = trim($_POST['name']  ?? '');
 $phone      = trim($_POST['phone'] ?? '');
 $count      = (int)($_POST['count'] ?? 1);
@@ -170,12 +173,18 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
 
 $db->beginTransaction();
 try {
-    $lk = $db->prepare("SELECT id FROM weddings WHERE id=? FOR UPDATE");
+    $lk = $db->prepare("SELECT id, rsvp_enabled FROM weddings WHERE id=? FOR UPDATE");
     $lk->execute([$wid]);
-    if (!$lk->fetch()) {
+    $lockedWedding = $lk->fetch();
+    if (!$lockedWedding) {
         $db->rollBack();
         echo json_encode(['ok' => false, 'error' => '無效請求']);
         exit;
+    }
+    // 與管理者儲存同一婚禮列互斥，避免先通過檢查、關閉後仍寫入。
+    if (!rsvp_is_open($lockedWedding)) {
+        $db->rollBack();
+        rsvp_closed_json();
     }
     $resp = $write();
     if ($resp['ok']) $db->commit(); else $db->rollBack();

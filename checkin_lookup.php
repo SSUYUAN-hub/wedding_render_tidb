@@ -1,8 +1,9 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/wedding_info.php';
 $wid = 1;
 $db = getDB();
-$w = $db->prepare("SELECT groom, bride FROM weddings WHERE id = ?");
+$w = $db->prepare("SELECT title, groom, bride FROM weddings WHERE id = ?");
 $w->execute([$wid]);
 $w = $w->fetch();
 $groom = htmlspecialchars($w['groom'] ?? '新郎');
@@ -13,7 +14,7 @@ $bride = htmlspecialchars($w['bride'] ?? '新娘');
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>現場報到查詢 · <?= $groom ?> &amp; <?= $bride ?></title>
+<title>報到查詢｜<?= htmlspecialchars(wedding_site_title($w ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">

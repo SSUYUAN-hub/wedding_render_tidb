@@ -44,7 +44,7 @@ $heroLocation = ($cityShort !== '' && $venue !== '' ? htmlspecialchars($cityShor
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?= $groom ?> ♡ <?= $bride ?>｜Our Wedding</title>
+  <title><?= htmlspecialchars(wedding_site_title($wedding ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

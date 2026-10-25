@@ -2,6 +2,12 @@
 // W1（2026-10-23）：婚禮基本資料的共用格式化（首頁、RSVP 表單、婚禮資料頁共用；資料只存在 weddings 表一份）。
 // 日期格式與星期都由 wedding_date 產生；農曆由 PHP intl（ICU 農曆曆法）依婚禮日期自動換算，不另存。
 
+// 婚禮名稱供瀏覽器標題與後台識別使用；回傳純文字，由輸出端跳脫。
+function wedding_site_title(array $w): string {
+    $title = trim((string)($w['title'] ?? ''));
+    return $title !== '' ? $title : '婚禮邀請';
+}
+
 const WEDDING_MAPS_HOSTS = ['google.com', 'www.google.com', 'maps.google.com', 'maps.app.goo.gl', 'goo.gl'];
 
 // 農曆：例「農曆十月廿八」「農曆閏六月初一」；日期空白或 intl 無法使用時回傳空字串

@@ -1,5 +1,6 @@
 <?php
 // 呼叫前須先設定 $pageTitle
+require_once __DIR__ . '/wedding_info.php';
 $user = currentUser();
 $weddingId = currentWeddingId();
 $db = getDB();
@@ -23,7 +24,7 @@ if (hasPermission('seats')) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?= htmlspecialchars($pageTitle ?? '婚禮管理') ?> · 婚禮管理系統</title>
+<title><?= htmlspecialchars(($pageTitle ?? '婚禮管理') . '｜' . wedding_site_title($wedding ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
 <link rel="stylesheet" href="/wedding/assets/css/main.css?v=<?= @filemtime(__DIR__ . '/../assets/css/main.css') ?: time() ?>">
 <link rel="manifest" href="/wedding/manifest.json">
@@ -50,8 +51,9 @@ function closeSidebar(){
   <aside class="sidebar" id="sidebar">
     <button class="sidebar-close-btn" onclick="closeSidebar()"><i class="ti ti-x"></i></button>
     <div class="sidebar-logo">
-      <span>💍 婚禮管理</span>
-      <small><?= htmlspecialchars($wedding['groom'] ?? '') ?> × <?= htmlspecialchars($wedding['bride'] ?? '') ?></small>
+      <span class="sidebar-couple"><?= htmlspecialchars($wedding['groom'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> &amp; <?= htmlspecialchars($wedding['bride'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+      <span class="sidebar-wedding-title"><?= htmlspecialchars(wedding_site_title($wedding ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+      <small>婚禮管理系統</small>
     </div>
     <?php
     $nav = [

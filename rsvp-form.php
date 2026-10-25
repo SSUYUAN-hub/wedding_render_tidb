@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/wedding_info.php';
+require_once __DIR__ . '/includes/rsvp_gate.php';
+header('Cache-Control: no-store');
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 $wid = 1;
@@ -8,6 +11,10 @@ $db  = getDB();
 $w = $db->prepare("SELECT * FROM weddings WHERE id = ?");
 $w->execute([$wid]);
 $w = $w->fetch();
+if (!rsvp_is_open($w ?: [])) {
+    require __DIR__ . '/includes/rsvp_closed.php';
+    exit;
+}
 
 $groom = htmlspecialchars($w['groom'] ?? '新郎');
 $bride = htmlspecialchars($w['bride'] ?? '新娘');
@@ -24,7 +31,7 @@ $submitted = false;
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title><?= $groom ?> &amp; <?= $bride ?> 婚禮邀請</title>
+<title>出席回覆｜<?= htmlspecialchars(wedding_site_title($w ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 <link rel="preload" as="image" href="/wedding/assets/images/hall.webp">
 <link rel="preload" as="image" href="/wedding/assets/images/water.webp">
 <link rel="preload" as="image" href="/wedding/assets/images/people-1.webp">
