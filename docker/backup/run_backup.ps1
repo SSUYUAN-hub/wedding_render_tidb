@@ -8,6 +8,7 @@
 # -Chk：核對檔資料夾（內含 check_copy.sql），預設為專案 docker\real（與正式庫現行結構相符時使用）；
 #       正式庫結構變更前的備份，要指定該次修改前封存的 docker\real。
 # 依固定流程第 8 點，本腳本只由使用者執行。
+# 結束碼：0＝備份成功且已清除暫時容器；1＝失敗；2＝備份核對成功，但暫時容器沒有清除（照畫面指示手動清除）。
 param(
     [string]$Name = (Get-Date -Format 'yyyyMMdd_HHmm'),
     [string]$Chk = ''
@@ -60,6 +61,7 @@ if ($LASTEXITCODE -ne 0) { Stop-Backup 'Dumpling 匯出' }
 # 3. 隔離還原（不連網路、資料只在記憶體）；無論成功與否都清除暫時容器
 Write-Host '[3/5] 隔離還原'
 $restoreOk = $false
+$cleanOk = $false
 try {
     docker run -d --name $restore --network none --tmpfs /var/lib/mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -v "${docker}:/sql:ro" -v "${Chk}:/chk:ro" -v "${bk}:/bk" mysql:8.4 | Out-Null
     if ($LASTEXITCODE -eq 0) {
@@ -69,7 +71,12 @@ try {
 } finally {
     Write-Host '[4/5] 清除暫時容器'
     docker rm -f $restore *> $null
+    # F1（2026-10-26）：確認容器真的不存在，不只看 rm 的結束碼（容器沒建立成功時 rm 也會失敗）
+    docker container inspect $restore *> $null
+    $cleanOk = ($LASTEXITCODE -ne 0)
 }
+$cleanMsg = "暫時容器 $restore 沒有清除，請執行：docker rm -f $restore"
+if (-not $cleanOk) { Write-Host $cleanMsg -ForegroundColor Yellow }
 if (-not $restoreOk) { Stop-Backup '隔離還原（restore_dump）' }
 
 # 5. 比對
@@ -78,5 +85,10 @@ fc.exe /b (Join-Path $bk 'prod_check.txt') (Join-Path $bk 'restore_check.txt')
 if ($LASTEXITCODE -ne 0) { Stop-Backup '核對檔不一致（這份備份不能用）' }
 
 Write-Host ''
+if (-not $cleanOk) {
+    Write-Host "備份還原核對成功：$bk" -ForegroundColor Yellow
+    Write-Host "但$cleanMsg" -ForegroundColor Yellow
+    exit 2
+}
 Write-Host "備份成功：$bk" -ForegroundColor Green
 exit 0
