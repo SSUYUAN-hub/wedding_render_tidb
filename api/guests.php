@@ -321,8 +321,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             LEFT JOIN whos leaf ON leaf.id = g.relation_type_id
             LEFT JOIN whos top  ON top.id = leaf.main_id
             WHERE g.wedding_id = ?
-              AND (g.name LIKE ? OR g.rsvp_name LIKE ?)";   // N2（2026-10-21）：也搜表單填寫的姓名
-    $params = [$wid, $q, $q];
+              AND (g.name LIKE ? OR g.rsvp_name LIKE ? OR t.name LIKE ?)";   // N2（2026-10-21）：也搜表單填寫的姓名
+    $params = [$wid, $q, $q, $q];
 
     if ($main === 'status' && $sub !== '') {
         $sql .= " AND g.rsvp_status = ?";
@@ -346,6 +346,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $sql .= " AND g.headcount = ?";
         $params[] = (int)$sub;
     }
+
+    // G7 additive AND filters. Legacy main/sub callers above continue to work.
+    $filterStatus = (string)($_GET['filter_status'] ?? '');
+    $filterTable = (string)($_GET['filter_table'] ?? '');
+    $filterTop = (int)($_GET['filter_top'] ?? 0);
+    $filterRelation = (int)($_GET['filter_relation'] ?? 0);
+    $filterHeadcount = (string)($_GET['filter_headcount'] ?? '');
+    if ($filterStatus !== '') { $sql .= ' AND g.rsvp_status = ?'; $params[] = $filterStatus; }
+    if ($filterTable === 'none') { $sql .= ' AND g.table_id IS NULL'; }
+    elseif ($filterTable !== '') { $sql .= ' AND g.table_id = ?'; $params[] = (int)$filterTable; }
+    if ($filterTop > 0) { $sql .= ' AND leaf.main_id = ?'; $params[] = $filterTop; }
+    if ($filterRelation > 0) { $sql .= ' AND g.relation_type_id = ?'; $params[] = $filterRelation; }
+    if ($filterHeadcount !== '') { $sql .= ' AND g.headcount = ?'; $params[] = (int)$filterHeadcount; }
 
     // 排序改成依「關係」欄位讀音排序（見 sortGuestsByRelationPhonetic），
     // 這裡先依回覆時間排一個基準順序，同一組關係的賓客會維持「新到舊」

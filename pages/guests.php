@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requirePermission('guests');
 $pageTitle = '賓客管理';
+$pageStyles = ['guests-ui.css'];
 $db = getDB();
 $wid = currentWeddingId();
 
@@ -29,20 +30,16 @@ $tableOpts = $tableOpts->fetchAll();
 require_once __DIR__ . '/../includes/layout.php';
 ?>
 
-<div class="topbar">
-  <h2>賓客管理</h2>
-  <div class="topbar-actions">
-    <?php if (isAdmin()): ?>
-    <a class="btn" href="/wedding/pages/guests_relations.php"><i class="ti ti-sitemap"></i> 關係分類管理</a>
-    <?php endif; ?>
-    <a class="btn" href="/wedding/pages/guests_import.php"><i class="ti ti-file-upload"></i> 匯入賓客名單</a>
-    <button class="btn btn-primary" onclick="openAddGuestModal()">
-      <i class="ti ti-plus"></i> 新增賓客
-    </button>
+<div class="topbar guests-topbar">
+  <h2>賓客管理</h2><div class="topbar-actions">
+    <details class="guest-tools"><summary class="btn" aria-label="管理工具"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span class="guest-tools-label">管理工具</span></summary>
+      <div class="guest-tools-menu"><?php if (isAdmin()): ?><a href="/wedding/pages/guests_relations.php">關係分類管理</a><?php endif; ?><a href="/wedding/pages/guests_import.php">匯入賓客名單</a></div>
+    </details>
+    <button class="btn btn-primary" onclick="openAddGuestModal()"><i class="ti ti-plus" aria-hidden="true"></i><span class="guest-add-long">新增賓客</span><span class="guest-add-short">新增</span></button>
   </div>
 </div>
 
-<div class="content">
+<div class="content guests-content">
   <!-- 統計 -->
   <div class="stats-row">
     <div class="stat-card"><div class="stat-label">總邀請</div><div class="stat-value" id="stat-total"><?= $s['total'] ?></div><div class="stat-sub">人</div></div>
@@ -51,26 +48,16 @@ require_once __DIR__ . '/../includes/layout.php';
     <div class="stat-card"><div class="stat-label">預計出席人數</div><div class="stat-value" id="stat-headcount" style="color:#7A6547"><?= $totalHeadcount ?></div><div class="stat-sub">含同行</div></div>
   </div>
 
-  <div class="card">
-    <div class="search-bar">
-      <i class="ti ti-search" style="color:#8A7D6A"></i>
-      <input type="text" id="q" placeholder="搜尋姓名、桌次..." oninput="loadGuests()">
-      <select id="f-main" onchange="onFilterMainChange()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit">
-        <option value="">全部（不篩選）</option>
-        <option value="status">回覆狀態</option>
-        <option value="table">桌次</option>
-        <option value="relation">關係</option>
-        <option value="headcount">人數</option>
-      </select>
-      <select id="f-sub" onchange="onFilterSubChange()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit;display:none"></select>
-      <select id="f-sub3" onchange="loadGuests()" style="border:none;background:transparent;font-size:13px;color:#8A7D6A;cursor:pointer;outline:none;font-family:inherit;display:none"></select>
-      <?php if (hasEditPermission()): ?>
-      <button class="select-toggle" id="select-toggle-btn" onclick="toggleSelectMode()"><i class="ti ti-checklist"></i> 多選</button>
-      <?php endif; ?>
+  <div class="card guests-card">
+    <div class="guest-search-row"><label class="guest-search"><i class="ti ti-search" aria-hidden="true"></i><input type="text" id="q" aria-label="搜尋姓名、桌次" placeholder="搜尋姓名、桌次..." oninput="loadGuests()"></label>
+      <button type="button" class="btn guest-filter-open" onclick="openGuestFilters()"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span id="guest-filter-label">篩選</span></button>
+      <div class="guest-result-tools"><span id="guest-result-count" aria-live="polite"></span><?php if (hasEditPermission()): ?><button class="select-toggle" id="select-toggle-btn" onclick="toggleSelectMode()"><i class="ti ti-checklist"></i> 多選</button><?php endif; ?></div>
     </div>
-    <table>
+    <div class="guest-filter-fields guest-filter-desktop" id="guest-filter-desktop"></div>
+    <div class="guest-select-all" id="guest-select-all" hidden><button type="button" onclick="toggleSelectAll()">全選本頁／取消全選</button></div>
+    <table class="guests-table">
       <thead>
-        <tr id="guest-thead-row"><th style="text-align:center">姓名</th><th class="col-secondary" style="text-align:center">桌次</th><th class="col-secondary" style="text-align:center">關係</th><th class="col-secondary" style="text-align:center">人數</th><th class="col-secondary" style="text-align:center">RSVP</th><th class="col-secondary" style="text-align:center">報到</th><th class="col-secondary">備註</th><th style="text-align:center">操作</th></tr>
+        <tr id="guest-thead-row"><th class="guest-name-col">姓名</th><th class="col-secondary guest-table-col">桌次</th><th class="col-secondary guest-relation-col">關係</th><th class="guest-count-col">人數</th><th class="guest-rsvp-col">RSVP</th><th class="col-secondary guest-checkin-col">報到</th><th class="col-secondary guest-note-col">備註</th><th class="guest-action-col">操作</th></tr>
       </thead>
       <tbody id="guest-tbody"><tr><td colspan="8" style="text-align:center;color:#8A7D6A;padding:24px">載入中...</td></tr></tbody>
     </table>
@@ -83,6 +70,10 @@ require_once __DIR__ . '/../includes/layout.php';
   <button class="btn-del" onclick="bulkDeleteGuests()"><i class="ti ti-trash"></i> 刪除已選取</button>
   <button class="btn-link" onclick="exitSelectMode()">取消</button>
 </div>
+
+
+<dialog class="guest-dialog" id="guest-filter-dialog" aria-labelledby="guest-filter-title"><h3 id="guest-filter-title">篩選賓客</h3><div class="guest-filter-fields" id="guest-filter-draft"></div><div class="guest-dialog-actions"><button class="btn" onclick="clearGuestDraft()">清除</button><button class="btn" onclick="closeGuestDialog('guest-filter-dialog')">取消</button><button class="btn btn-primary" onclick="applyGuestDraft()">套用篩選</button></div></dialog>
+<dialog class="guest-dialog" id="guest-more-dialog" aria-labelledby="guest-more-title"><h3 id="guest-more-title"></h3><div id="guest-more-body"></div><div class="guest-dialog-actions"><button class="btn" onclick="closeGuestDialog('guest-more-dialog')">取消</button></div></dialog>
 
 <!-- 新增 Modal -->
 <div class="modal-overlay" id="modal-add">
@@ -342,67 +333,10 @@ const TABLE_LIST = <?= json_encode($tableOpts) ?>; // 篩選「桌次」選單�
 var whosTree = [];
 fetch('/wedding/api/guests_import.php?whos_tree=1')
   .then(r => r.json())
-  .then(d => { if (d.ok) { whosTree = d.data; setRelationSelects('a', null); setRelationSelects('e', null); } });
+  .then(d => { if (d.ok) { whosTree = d.data; setRelationSelects('a', null); setRelationSelects('e', null); if (typeof renderGuestFilters === 'function') renderGuestFilters(); } });
 
-// ---- 列表篩選：主分類／次分類（關係多一層第三層），取代原本單一的「回覆狀態」下拉選單 ----
-let headcountList = null; // 延遲查詢，選到「人數」這個主分類才去抓目前實際出現過的人數
-
-function populateFilterSub() {
-  const main = document.getElementById('f-main').value;
-  const sub  = document.getElementById('f-sub');
-  const sub3 = document.getElementById('f-sub3');
-  sub.innerHTML = '';
-  sub3.innerHTML = '';
-  sub.style.display = 'none';
-  sub3.style.display = 'none';
-
-  if (main === 'status') {
-    sub.innerHTML = '<option value="confirmed">已確認</option><option value="pending">待確認</option><option value="declined">婉拒</option>';
-    sub.style.display = '';
-  } else if (main === 'table') {
-    sub.innerHTML = '<option value="">請選擇桌次</option><option value="none">尚未安排</option>' +
-      TABLE_LIST.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
-    sub.style.display = '';
-  } else if (main === 'relation') {
-    sub.innerHTML = '<option value="">請選擇「跟誰有關」</option>' +
-      whosTree.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('');
-    sub.style.display = '';
-  } else if (main === 'headcount') {
-    sub.innerHTML = '<option value="">請選擇人數</option>';
-    sub.style.display = '';
-    loadHeadcountOptions();
-  }
-}
-
-async function loadHeadcountOptions() {
-  if (headcountList === null) {
-    const res = await fetch('/wedding/api/guests.php?headcounts=1');
-    const data = await res.json();
-    headcountList = data.ok ? data.data : [];
-  }
-  const sub = document.getElementById('f-sub');
-  sub.innerHTML = '<option value="">請選擇人數</option>' + headcountList.map(n => `<option value="${n}">${n} 人</option>`).join('');
-}
-
-function onFilterMainChange() {
-  populateFilterSub();
-  loadGuests();
-}
-
-function onFilterSubChange() {
-  const main = document.getElementById('f-main').value;
-  const sub3 = document.getElementById('f-sub3');
-  if (main === 'relation') {
-    const topId = document.getElementById('f-sub').value;
-    const top = whosTree.find(t => String(t.id) === String(topId));
-    const children = top ? (top.children || []) : [];
-    sub3.innerHTML = '<option value="">全部（不限關係類別）</option>' + children.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('');
-    sub3.style.display = topId ? '' : 'none';
-  } else {
-    sub3.style.display = 'none';
-  }
-  loadGuests();
-}
+// G7 filter choices are rendered by guests-ui.js after this script loads.
+let headcountList = null;
 
 function renderRelationTopOptions(prefix, selectedId) {
   var sel = document.getElementById(prefix + '-relation-top');
@@ -483,6 +417,7 @@ function updateBulkBar() {
   const bar = document.getElementById('bulk-bar');
   document.getElementById('bulk-count').textContent = selectedIds.size;
   bar.style.display = selectedIds.size > 0 ? 'flex' : 'none';
+  document.getElementById('guest-select-all').hidden = !selectMode;
 }
 
 async function bulkDeleteGuests() {
@@ -511,18 +446,18 @@ function tableDisplay(g) {
   if (headCount <= 0) return esc(base);
   const seatable = (parseInt(g.headcount) || 0) - headCount;
   if (seatable <= 0) return '<span class="badge badge-purple"><i class="ti ti-crown"></i> 主桌</span>';
-  return esc(base) + ` <span class="badge badge-purple" style="margin-left:4px"><i class="ti ti-crown"></i> 另${headCount}人在主桌</span>`;
+  return `<span class="guest-seat-base">${esc(base)}</span><span class="badge badge-purple guest-seat-extra"><i class="ti ti-crown"></i> 另${headCount}人在主桌</span>`;
 }
 
+let guestListRequest = 0;
 async function loadGuests() {
   const q    = document.getElementById('q').value;
-  const main = document.getElementById('f-main').value;
-  const sub   = document.getElementById('f-sub').value;
-  const sub3  = document.getElementById('f-sub3').value;
-  const params = new URLSearchParams({ q, main, sub, sub2: sub3 });
+  const requestId = ++guestListRequest;
+  const params = new URLSearchParams({q, filter_status:guestFilters.status, filter_table:guestFilters.table, filter_top:guestFilters.side, filter_relation:guestFilters.relation, filter_headcount:guestFilters.headcount});
   const res = await fetch(`/wedding/api/guests.php?${params.toString()}`);
   const data = await res.json();
-  if (!data.ok) return;
+  if (!data.ok || requestId !== guestListRequest) return;
+  document.getElementById('guest-result-count').textContent = '共 ' + data.data.length + ' 筆';
   const tbody = document.getElementById('guest-tbody');
   const colspan = selectMode ? 9 : 8;
   const theadRow = document.getElementById('guest-thead-row');
@@ -531,7 +466,7 @@ async function loadGuests() {
     const th = document.createElement('th');
     th.className = 'bulk-chk-th';
     th.style.width = '34px';
-    th.innerHTML = '<input type="checkbox" class="bulk-chk" onclick="toggleSelectAll()">';
+    th.setAttribute('aria-label', '選取');
     theadRow.insertBefore(th, theadRow.firstChild);
   } else if (!selectMode && existingChk) {
     existingChk.remove();
@@ -572,19 +507,18 @@ async function loadGuests() {
     const selected = selectedIds.has(g.id);
     return `<tr${selected ? ' class="row-selected"' : ''}>
     ${selectMode ? `<td style="text-align:center"><input type="checkbox" class="bulk-chk" ${selected ? 'checked' : ''} onchange="toggleRowSelect(${g.id}, this)"></td>` : ''}
-    <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : ''}${g.rsvp_name ? `<div style="font-size:11px;color:#8A7D6A">表單填：${esc(g.rsvp_name)}</div>` : ''}</td>
+    <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red guest-name-flag">不在名單中</span>' : ''}${g.rsvp_name ? `<div style="font-size:11px;color:#8A7D6A">表單填：${esc(g.rsvp_name)}</div>` : ''}</td>
     <td class="col-secondary" style="text-align:center">${tableDisplay(g)}</td>
-    <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
-    <td class="col-secondary" style="text-align:center">${g.headcount || 1} 人${babyCountSuspect(g) ? ` <button type="button" class="badge badge-red" style="border:0;cursor:pointer;margin-left:4px" onclick="event.stopPropagation(); alert(babySuspectMsg(${parseInt(g.baby_seat_count) || 1}, ${parseInt(g.headcount) || 1}))">人數待確認</button>` : ''}</td>
-    <td class="col-secondary" style="text-align:center"><span class="badge ${statusBadge[g.rsvp_status]}">${statusLabel[g.rsvp_status]}</span></td>
+    <td class="col-secondary guest-relation" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
+    <td class="guest-count-col" style="text-align:center"><span class="guest-count-base">${g.headcount || 1} 人</span>${babyCountSuspect(g) ? ` <button type="button" class="badge badge-red guest-count-warning" aria-label="人數待確認" onclick="event.stopPropagation(); alert(babySuspectMsg(${parseInt(g.baby_seat_count) || 1}, ${parseInt(g.headcount) || 1}))">待確認</button>` : ''}</td>
+    <td class="guest-rsvp-col" style="text-align:center"><span class="badge ${statusBadge[g.rsvp_status]}">${statusLabel[g.rsvp_status]}</span></td>
     <td class="col-secondary" style="text-align:center"><span class="badge ${g.checked_in=='1'?'badge-green':'badge-gray'}">${g.checked_in=='1'?'已報到':'未到'}</span></td>
-    <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
-    <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-      <button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>
-      ${CAN_EDIT && g.not_in_list==1 && g.rsvp_replied_at ? `<button class="btn btn-sm btn-primary" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}
-      ${CAN_EDIT ? `<button class="btn btn-sm" data-guest="${escAttr(JSON.stringify(g))}" onclick="openEdit(JSON.parse(this.dataset.guest))">編輯</button>
-      <button class="btn btn-sm btn-danger" onclick="delGuest(${g.id})">刪除</button>` : ''}
-    </div></td>
+    <td class="col-secondary guest-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
+    <td style="text-align:center;vertical-align:middle"><div class="guest-actions ${!CAN_EDIT?'guest-actions-readonly':''}">
+      ${CAN_EDIT && g.not_in_list==1 && g.rsvp_replied_at ? `<button class="btn btn-sm guest-action-match" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}
+      <button class="btn btn-sm guest-action-detail" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>
+      ${CAN_EDIT ? `<button class="btn btn-sm guest-action-edit" data-guest="${escAttr(JSON.stringify(g))}" onclick="openEdit(JSON.parse(this.dataset.guest))">編輯</button><button class="btn btn-sm btn-danger guest-action-delete" onclick="delGuest(${g.id})">刪除</button>` : ''}
+    </div><div class="guest-mobile-actions"><button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.name)}" onclick="showDetailModal(this)">詳細</button>${CAN_EDIT ? `<button class="btn btn-sm" data-guest="${escAttr(JSON.stringify(g))}" aria-label="${escAttr(g.name)}的更多操作" onclick="openGuestMore(this)">⋯</button>` : ''}</div></td>
   </tr>`;
   }).join('');
   updateBulkBar();
@@ -907,7 +841,8 @@ async function delGuest(id) {
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
-loadGuests();
 </script>
+<script src="/wedding/assets/js/guests-ui.js?v=<?= filemtime(__DIR__ . '/../assets/js/guests-ui.js') ?>"></script>
+<script>loadGuests();</script>
 </div></div>
 </body></html>

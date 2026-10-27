@@ -4,6 +4,12 @@ require_once __DIR__ . '/wedding_info.php';
 $user = currentUser();
 $weddingId = currentWeddingId();
 $db = getDB();
+require_once __DIR__ . '/sidebar_identity.php';
+$identityStmt = $db->prepare('SELECT u.title, g.name AS group_name FROM users u LEFT JOIN `groups` g ON g.id=u.group_id WHERE u.id=?');
+$identityStmt->execute([$user['id']]);
+$identityRow = $identityStmt->fetch() ?: [];
+$identityTitle = trim((string)($identityRow['title'] ?? ''));
+[$identityImage, $identityEffect, $identityIcon] = sidebar_identity($identityTitle, (string)($identityRow['group_name'] ?? ''));
 $wedding = $db->prepare("SELECT * FROM weddings WHERE id = ?");
 $wedding->execute([$weddingId]);
 $wedding = $wedding->fetch();
@@ -27,6 +33,10 @@ if (hasPermission('seats')) {
 <title><?= htmlspecialchars(($pageTitle ?? '婚禮管理') . '｜' . wedding_site_title($wedding ?: []), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
 <link rel="stylesheet" href="/wedding/assets/css/main.css?v=<?= @filemtime(__DIR__ . '/../assets/css/main.css') ?: time() ?>">
+<link rel="stylesheet" href="/wedding/assets/css/admin-profile.css?v=<?= filemtime(__DIR__ . '/../assets/css/admin-profile.css') ?>">
+<?php foreach (($pageStyles ?? []) as $style): ?>
+<link rel="stylesheet" href="/wedding/assets/css/<?= htmlspecialchars($style, ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../assets/css/' . $style) ?>">
+<?php endforeach; ?>
 <link rel="manifest" href="/wedding/manifest.json">
 <link rel="apple-touch-icon" href="/wedding/assets/icons/icon-180.png">
 <meta name="theme-color" content="#9C7F52">
@@ -79,11 +89,14 @@ function closeSidebar(){
     </a>
     <?php endforeach; ?>
     <div style="flex:1"></div>
-    <div class="nav-item" style="border-top:0.5px solid #E6DCC8;margin-top:8px">
-      <i class="ti ti-user"></i> <?= htmlspecialchars($user['name']) ?>
-      <a href="/wedding/password.php" style="margin-left:auto;color:#8A7D6A;font-size:12px">修改密碼</a>
-      <a href="/wedding/logout.php" style="margin-left:8px;color:#B23A22;font-size:12px">登出</a>
-    </div>
+    <a class="sidebar-home" href="/wedding/index.php"><i class="ti ti-home" aria-hidden="true"></i>婚禮首頁<i class="ti ti-arrow-up-right" aria-hidden="true"></i></a>
+    <div class="sidebar-account"><section class="rit-profile">
+      <img class="rit-avatar" src="/wedding/assets/images/roles/<?= $identityImage ?>.webp" alt="">
+      <div class="rit-copy"><div class="rit-name"><?= htmlspecialchars($user['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></div>
+        <span class="rit-title <?= $identityEffect ?>"><?php if ($identityIcon !== ''): ?><span class="rit-emblem" aria-hidden="true"><i class="ti <?= $identityIcon ?>"></i></span><?php endif; ?><span class="rit-title-text"><?= htmlspecialchars($identityTitle !== '' ? $identityTitle : '未設定職稱', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></span>
+      </div>
+      <details><summary aria-label="帳號選單">⋯</summary><div class="rit-menu"><a href="/wedding/password.php">修改密碼</a><a href="/wedding/logout.php">登出</a></div></details>
+    </section></div>
   </aside>
   <div class="main">
     <div class="modal-overlay" id="modal-row-detail">
