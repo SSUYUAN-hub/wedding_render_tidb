@@ -575,7 +575,7 @@ async function loadGuests() {
     <td style="text-align:center"><strong style="font-weight:500">${esc(g.name)}</strong>${g.not_in_list==1 ? ' <span class="badge badge-red" style="margin-left:4px">不在名單中</span>' : ''}${g.rsvp_name ? `<div style="font-size:11px;color:#8A7D6A">表單填：${esc(g.rsvp_name)}</div>` : ''}</td>
     <td class="col-secondary" style="text-align:center">${tableDisplay(g)}</td>
     <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
-    <td class="col-secondary" style="text-align:center">${g.headcount || 1} 人</td>
+    <td class="col-secondary" style="text-align:center">${g.headcount || 1} 人${babyCountSuspect(g) ? ` <button type="button" class="badge badge-red" style="border:0;cursor:pointer;margin-left:4px" onclick="event.stopPropagation(); alert(babySuspectMsg(${parseInt(g.baby_seat_count) || 1}, ${parseInt(g.headcount) || 1}))">人數待確認</button>` : ''}</td>
     <td class="col-secondary" style="text-align:center"><span class="badge ${statusBadge[g.rsvp_status]}">${statusLabel[g.rsvp_status]}</span></td>
     <td class="col-secondary" style="text-align:center"><span class="badge ${g.checked_in=='1'?'badge-green':'badge-gray'}">${g.checked_in=='1'?'已報到':'未到'}</span></td>
     <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
@@ -590,6 +590,14 @@ async function loadGuests() {
   updateBulkBar();
 }
 
+// G5 防呆：勾了嬰兒座椅，但張數 ≥ 回覆人數（寶寶需要大人陪同，人數一定填錯）；只提醒，不擋任何操作
+function babyCountSuspect(g) {
+  if (g.baby_seat != '1') return false;
+  return (parseInt(g.baby_seat_count) || 1) >= (parseInt(g.headcount) || 0);
+}
+function babySuspectMsg(seats, count) {
+  return '這筆勾了嬰兒座椅 ' + seats + ' 張，但人數只有 ' + count + ' 人；寶寶需要大人陪同，請聯絡賓客確認後，在「編輯」修改人數或嬰兒座椅張數。';
+}
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }

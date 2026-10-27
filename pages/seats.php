@@ -244,10 +244,17 @@ let activeCapacity  = 0;
 let activeFilled    = 0;
 let activeBabySeats = 0;
 
-// 嬰兒座椅佔位懲罰：第一張不佔名額，第二張起每多一張再多佔 1 個（容量本身不變，需與 api/seats.php 的 babySeatPenalty 保持一致）
+// 嬰兒座椅佔位調整（G5，需與 includes/auth.php 的 babySeatPenalty 保持一致）：
+// 回覆人數已含寶寶；整桌有嬰兒座椅時第一張放專用位，整桌少算 1 位；第二張起佔寶寶本人的位置，不另加。
 function babySeatPenalty(babySeats) {
-  return Math.max(0, babySeats - 1);
+  return babySeats > 0 ? -1 : 0;
 }
+// G5 防呆：勾了嬰兒座椅，但張數 ≥ 回覆人數（寶寶需要大人陪同，人數一定填錯）
+function babyCountSuspect(g) {
+  if (g.baby_seat != '1') return false;
+  return (parseInt(g.baby_seat_count) || 1) >= (parseInt(g.headcount) || 0);
+}
+const BABY_SUSPECT_TAG = '<span class="badge badge-red" style="margin-left:6px" title="勾了嬰兒座椅，但人數不足以包含陪同的大人，請到賓客管理確認">人數待確認</span>';
 let pendingGuest       = null;
 let pendingGuestSource = null; // 'checkin'：從報到頁面待分配按鈕進來／'queue'：從待分配座位頁面點指派座位進來
 
@@ -334,11 +341,11 @@ function renderTableList(tables) {
       const filled    = parseInt(t.filled) || 0;
       const capacity  = parseInt(t.capacity) || 0;
       const babySeats = parseInt(t.baby_seats) || 0;
-      const effFilled = filled + babySeatPenalty(babySeats);
+      const effFilled = Math.max(0, filled + babySeatPenalty(babySeats));
       const pct       = capacity > 0 ? Math.min(100, Math.round(effFilled / capacity * 100)) : 0;
       const full      = effFilled >= capacity;
       const isOpen    = expandedTables.has(t.id);
-      const babyMeta  = babySeats > 0 ? `（嬰兒座椅 ${babySeats} 張）` : '';
+      const babyMeta  = babySeats > 0 ? `（嬰兒座椅 ${babySeats} 張，專用位已使用）` : '';
 
       let controlHtml;
       if (pendingGuest) {
@@ -426,7 +433,7 @@ function renderSeatedListHtml(tableId, guests) {
     const checked = sel.has(g.id);
     return `<div class="seated-item">
       <input type="checkbox" class="bulk-chk" ${checked ? 'checked' : ''} onchange="toggleSeatedSelect(${tableId}, ${g.id}, this)">
-      <span style="flex:1">${esc(g.name)}（${seatableOf(g)} 人）${babyTag}${headBadge}</span>
+      <span style="flex:1">${esc(g.name)}（${seatableOf(g)} 人）${babyTag}${babyCountSuspect(g) ? BABY_SUSPECT_TAG : ''}${headBadge}</span>
       <button onclick="unassign(${g.id})">移出</button>
     </div>`;
   }).join('');
@@ -594,7 +601,7 @@ async function doJoin() {
 }
 
 // ---- N4 指派視窗：關係篩選＋已選名單（一次加入多組）----
-// 容量規則與後端相同：佔位＝人數−主桌人數；嬰兒座椅以整桌合計計算（第一張不佔位，第二張起每張多佔 1 位）。
+// 容量規則與後端相同：佔位＝人數−主桌人數；整桌有嬰兒座椅時第一張放專用位、整桌少算 1 位，第二張起已含在人數內（G5）。
 // 後端 bulk_assign 會在交易中重新計算，畫面只是預覽；整批成功才寫入。
 let as2Tree = null;           // 關係分類樹（第一次開視窗時載入）
 let as2Rows = [];             // 目前列表顯示的候選賓客
@@ -611,7 +618,7 @@ function as2RemainNow(){
   if (as2Mode === 'head') return activeCapacity - activeFilled;   // 主桌的 filled 已含新郎新娘 2 位與所有主桌人數
   return activeCapacity - activeFilled - babySeatPenalty(activeBabySeats);
 }
-// 加入一批賓客後「額外」需要的座位（人數＋新增的嬰兒座椅懲罰；桌上原有的懲罰已算在目前剩餘裡，不重複扣）
+// 加入一批賓客後「額外」需要的座位（人數＋嬰兒座椅調整的差額；桌上原有的調整已算在目前剩餘裡，不重複算）
 function as2Required(people, baby){
   if (as2Mode === 'head') return people;   // 主桌不套用嬰兒座椅佔位規則（原設計）
   return people + babySeatPenalty(activeBabySeats + baby) - babySeatPenalty(activeBabySeats);
@@ -712,6 +719,7 @@ function as2RenderList(emptyMsg){
         <span class="as2-name"><b>${esc(g.name)}</b><span class="as2-sub">${g.rsvp_name ? '表單填：' + esc(g.rsvp_name) + '・' : ''}${esc(g.relation || '未分類')}${as2Mode === 'head' ? '・' + (g.table_name ? '已在' + esc(g.table_name) : '尚未安排座位') : ''}</span></span>
         ${!fits ? '<span style="font-size:11px;color:#B23A22">位置不足</span>' : ''}
         ${baby && as2Mode !== 'head' ? `<span class="badge badge-amber">嬰兒椅 ${baby}</span>` : ''}
+        ${babyCountSuspect(g) ? '<span class="badge badge-red" title="勾了嬰兒座椅，但人數不足以包含陪同的大人，請到賓客管理確認">人數待確認</span>' : ''}
         <span class="badge badge-purple">${as2Mode === 'head' ? (parseInt(g.headcount) || 0) : seatableOf(g)} 人</span>
         ${as2StatusBadge(g)}
       </label>`;
@@ -779,15 +787,18 @@ function as2RenderCart(){
 
   const over = t.required > t.remain;
   const totalBaby = activeBabySeats + t.baby;
-  const extraBaby = babySeatPenalty(totalBaby) - babySeatPenalty(activeBabySeats);
+  // G5：說明這次的嬰兒座椅用不用到專用位（數字已含在「需 N 位」）
+  const babyWhere = activeBabySeats > 0
+    ? `專用位已被使用，${t.baby > 1 ? '每張' : '這張'}佔 1 個一般座位`
+    : (t.baby > 1 ? '第一張放專用位，其餘每張佔 1 個一般座位' : '放專用位，不佔一般座位');
   const babyLine = (as2Mode !== 'head' && t.baby)
-    ? `<div class="l2"><span>已選嬰兒座椅 ${t.baby} 張（整桌共 ${totalBaby} 張，${extraBaby ? '另佔 ' + extraBaby + ' 位' : '不另佔位'}）</span></div>` : '';
+    ? `<div class="l2"><span>已選嬰兒座椅 ${t.baby} 張（${babyWhere}）</span></div>` : '';
   const cap = document.getElementById('as2-cap');
   cap.className = 'as2-cap' + (over ? ' over' : '');
   cap.innerHTML =
     `<div class="l2" style="font-size:13px;color:#3D362E"><span>目前剩 <strong>${t.remain}</strong> 位</span><span>需 <strong>${t.required}</strong> 位</span></div>` +
     babyLine +
-    (as2Mode === 'head' ? '' : `<details><summary><i class="ti ti-help-circle" aria-hidden="true"></i>嬰兒椅佔位規則</summary><p>依整桌合計計算，第一張不另佔位，第二張起每張多佔 1 位。</p></details>`) +
+    (as2Mode === 'head' ? '' : `<details><summary><i class="ti ti-help-circle" aria-hidden="true"></i>嬰兒椅佔位規則</summary><p>回覆人數已含寶寶。每桌除了一般座位，另有 1 個嬰兒座椅專用位：第一張嬰兒座椅放專用位，不佔一般座位；第二張起每張佔 1 個一般座位。</p></details>`) +
     (over ? `<div class="err">超過 ${t.required - t.remain} 位，請從已選名單移出部分賓客</div>`
           : (t.groups ? `<div class="l2"><span></span><span>加入後剩 <strong style="color:#3D362E">${t.remain - t.required}</strong> 位</span></div>` : ''));
   const btn = document.getElementById('as2-confirm');
