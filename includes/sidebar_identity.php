@@ -2,8 +2,9 @@
 // Visual identity only. This does not grant or change any permission.
 function sidebar_identity(string $title, string $group): array {
     $styles = [
-        'groom' => ['新郎', 'groom-stars', 'ti-star'],
-        'bride' => ['新娘', 'bride-satin', 'ti-diamond'],
+        'groom' => ['新郎', 'groom-refined', 'ti-star'],
+        'bride' => ['新娘', 'bride-refined', 'ti-diamond'],
+        'admin' => ['系統管理', 'admin-radiance', ''],
         'coordinator' => ['總召', 'coordinator-halo', 'ti-compass'],
         'gifts' => ['收禮', 'gifts-orbit', 'ti-gift'],
         'reception' => ['接待', 'reception-border', 'ti-handshake'],

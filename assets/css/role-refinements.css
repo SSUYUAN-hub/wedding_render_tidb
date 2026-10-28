@@ -1,0 +1,60 @@
+@property --bc-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+.sidebar-account :is(.rit-title.bride-refined,.rit-title.groom-refined){min-width:96px;min-height:32px;padding:6px 15px 6px 30px;margin-top:12px;gap:0;color:#86535e;font-size:12px;font-weight:500;border:2px solid transparent;border-radius:4px 14px 14px 4px;background:linear-gradient(120deg,#f9e6e2,#fff9ec 55%,#ebc7c9) padding-box,conic-gradient(from var(--bc-angle),#a47767,#efd4a8 80deg,#fffdf2 125deg,#d8ae89 155deg,#b38979 230deg,#a47767) border-box;box-shadow:0 0 0 2px #f9e8da,inset 0 0 0 1px #fff8ef,0 3px 5px #9c6c6f22;animation:bc-metal var(--bb-speed) linear infinite}
+.sidebar-account .rit-title-text{letter-spacing:.08em;text-shadow:0 1px 0 #fffdf5}
+.sidebar-account .bb-crest{position:absolute;left:-12px;top:50%;margin-top:-19px;display:flex;align-items:center;justify-content:center;width:39px;height:39px;isolation:isolate;clip-path:polygon(50% 0,70% 9%,91% 11%,94% 32%,100% 50%,90% 70%,88% 90%,66% 93%,50% 100%,31% 90%,10% 89%,7% 67%,0 50%,9% 30%,12% 10%,34% 7%);background:conic-gradient(from var(--bc-angle),#b28b6b,#f0d8a2 70deg,#fffef3 125deg,#cb9d7f 190deg,#f7e2b4 275deg,#b28b6b);z-index:3;animation:bc-metal var(--bb-speed) linear infinite reverse}
+.sidebar-account .bb-crest::before{content:'';position:absolute;inset:3px;clip-path:inherit;background:linear-gradient(145deg,#fff8eb,#e8bfc8 48%,#bd8097);z-index:-1}
+.sidebar-account .bb-crest svg{width:23px;height:23px;color:#8e5b6d;stroke-width:1.6;filter:drop-shadow(0 1px 0 #fff8e9)}
+.sidebar-account .bb-crest::after{content:'';position:absolute;inset:5px;clip-path:polygon(50% 0,100% 35%,76% 100%,24% 100%,0 35%);background:linear-gradient(115deg,transparent 25%,#fffdf7bb 45%,transparent 62%);opacity:0;animation:bc-diamond-light var(--bb-speed) ease-in-out infinite;pointer-events:none}
+.sidebar-account .bb-plume{position:absolute;top:5px;width:10px;height:22px;background:linear-gradient(160deg,#fffaf1,#dbb79c);border:1px solid #d0a68b;z-index:-1;clip-path:polygon(0 0,100% 18%,100% 84%,0 100%,28% 50%)}
+.sidebar-account .bb-plume-left{left:-18px;transform:rotate(9deg)}.sidebar-account .bb-plume-right{right:-7px;transform:rotate(180deg)}
+.sidebar-account .bb-crest-star{position:absolute;color:#c29b6a;font-size:14px;line-height:1;text-shadow:0 0 4px #fff9df;animation:bc-star var(--bb-speed) ease-in-out infinite;z-index:4;pointer-events:none}
+.sidebar-account .bb-crest-star-a{top:-8px;right:11px;animation-delay:-1.4s}.sidebar-account .bb-crest-star-b{bottom:-6px;right:-6px;font-size:10px;animation-delay:-3s}
+@keyframes bc-metal{to{--bc-angle:360deg}}
+@keyframes bc-diamond-light{0%,25%,100%{opacity:0;transform:translateX(-4px)}44%{opacity:1;transform:translateX(0)}64%{opacity:0;transform:translateX(5px)}}
+@keyframes bc-star{0%,20%,100%{opacity:.15;transform:scale(.6) rotate(-8deg)}48%{opacity:1;transform:scale(1.2) rotate(8deg)}70%{opacity:.3;transform:scale(.7)}}
+.sidebar-account[data-motion=off] :is(.rit-title.bride-refined,.rit-title.groom-refined),.sidebar-account[data-motion=off] :is(.rit-title.bride-refined,.rit-title.groom-refined) *,.sidebar-account[data-motion=off] :is(.rit-title.bride-refined,.rit-title.groom-refined) *::after{animation:none!important}
+@media(prefers-reduced-motion:reduce){.sidebar-account :is(.rit-title.bride-refined,.rit-title.groom-refined),.sidebar-account :is(.rit-title.bride-refined,.rit-title.groom-refined) *,.sidebar-account :is(.rit-title.bride-refined,.rit-title.groom-refined) *::after{animation:none!important}}
+
+.sidebar-account .rit-title.groom-refined{color:#75501f;background:linear-gradient(120deg,#e7c57e,#fff2bf 55%,#d8b16b) padding-box,conic-gradient(from var(--bc-angle),#956a29,#e0bb6d 80deg,#fff9d8 125deg,#d0a450 155deg,#af8139 230deg,#956a29) border-box;box-shadow:0 0 0 2px #f9e8bd,inset 0 0 0 1px #fff7d9,0 3px 5px #936d3022}
+.sidebar-account .rit-title-text{text-shadow:0 1px 0 #fff3c6}
+.sidebar-account .groom-refined .bb-crest{background:conic-gradient(from var(--bc-angle),#a17632,#efcf87 70deg,#fffadd 125deg,#b68a41 190deg,#f8e1a5 275deg,#a17632)}
+.sidebar-account .groom-refined .bb-crest::before{background:linear-gradient(145deg,#c49a4b,#9b7431 55%,#75541e)}
+.sidebar-account .groom-refined .bb-crest svg{color:#fff1b6;filter:drop-shadow(0 1px 0 #75541e)}
+.sidebar-account .groom-refined .bb-crest::after{clip-path:polygon(50% 0,62% 35%,100% 38%,72% 62%,81% 100%,50% 78%,19% 100%,28% 62%,0 38%,38% 35%);background:linear-gradient(115deg,transparent 25%,#fff7d6b3 45%,transparent 62%)}
+.sidebar-account .groom-refined .bb-plume{background:linear-gradient(160deg,#fff2c5,#cda654);border-color:#b58c44}
+.sidebar-account .groom-refined .bb-crest-star{color:#b0873c;text-shadow:0 0 4px #fff5c9}
+
+.sidebar-account .rit-title.admin-radiance{clip-path:none;border:1px solid #9eabb0;border-radius:6px;padding:6px 13px;background:transparent;box-shadow:inset 0 0 0 1px #ffffff25;overflow:visible}
+.sidebar-account .rit-title.admin-radiance::before{inset:-7px;border-radius:12px;background:conic-gradient(from 30deg,#70dbf6,#a593ff,#f3a2dc,#f8cd85,#a0ead5,#70dbf6);filter:blur(7px);z-index:-2;animation:ig-radiance 3.8s ease-out infinite;pointer-events:none}
+.sidebar-account .rit-title.admin-radiance::after{inset:0;border-radius:5px;background:repeating-linear-gradient(0deg,#ffffff05 0,#ffffff05 1px,transparent 1px,transparent 3px),linear-gradient(135deg,#596064,#333a3f 60%,#464d51);border:1px solid #ffffff20;animation:none}
+.sidebar-account .admin-radiance .ig-rays{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:visible}
+.sidebar-account .admin-radiance .ig-ray{position:absolute;top:50%;left:50%;width:7px;height:7px;clip-path:polygon(50% 0,62% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 36%);background:var(--spark-color);filter:drop-shadow(0 0 3px var(--spark-color));animation:ig-spark 3.8s ease-out infinite;animation-delay:var(--spark-delay)}
+.sidebar-account .admin-radiance .ig-ray::after{content:'';position:absolute;inset:0;background:#fff;border-radius:inherit;transform:scale(.45)}
+.sidebar-account .admin-radiance .ig-ray:nth-child(3n){width:5px;height:2px}
+@keyframes ig-radiance{0%{transform:scale(.92);opacity:.18}32%{transform:scale(1.08,1.2);opacity:.58}100%{transform:scale(1.4,1.8);opacity:0}}
+@keyframes ig-spark{0%{opacity:0;transform:translate(var(--spark-start-x),var(--spark-start-y)) scale(.2) rotate(0deg)}18%{opacity:.85}65%{opacity:.5}100%{opacity:0;transform:translate(var(--spark-x),var(--spark-y)) scale(.3) rotate(95deg)}}
+@media(prefers-reduced-motion:reduce){.sidebar-account .rit-title.admin-radiance::before{animation:none;opacity:.25;transform:none}.sidebar-account .admin-radiance .ig-rays{display:none}}
+
+/* G8: three fixed/scrolling zones; decoration never determines permissions. */
+.sidebar{min-height:0;overflow:hidden}
+.sidebar-logo{flex:0 0 auto}
+.sidebar-navigation{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.sidebar-footer{flex:0 0 auto;position:relative;background:#fbf8f2}
+.sidebar-account{--bb-speed:4.8s}
+.sidebar-account .rit-profile.role-refined{gap:12px}
+.sidebar-account .bb-crest i{font-size:23px;line-height:1;color:inherit}
+.sidebar-account .rit-title.groom-refined,.sidebar-account .rit-title.bride-refined{font-size:12px}
+.sidebar-account .rit-title.admin-radiance{min-width:88px;min-height:32px;position:relative;isolation:isolate;border:1px solid #9eabb0;border-radius:6px;padding:6px 13px;background:transparent;color:#fbf0d4;box-shadow:inset 0 0 0 1px #ffffff25;overflow:visible;clip-path:none}
+.sidebar-account .rit-title.admin-radiance::before{content:'';position:absolute;inset:-7px;border-radius:12px;z-index:-2}
+.sidebar-account .rit-title.admin-radiance::after{content:'';position:absolute;inset:0;border-radius:5px;z-index:-1}
+.sidebar-account .rit-title.admin-radiance .rit-title-text{position:relative;z-index:2;color:#fbf0d4}
+.sidebar-account .rit-title.admin-radiance>.ig-rivet{position:absolute;top:50%;width:3px;height:3px;margin-top:-1.5px;border-radius:50%;background:#d6bc80;box-shadow:0 1px 0 #1c2227;z-index:2}
+.sidebar-account .ig-rivet-left{left:4px}.sidebar-account .ig-rivet-right{right:4px}
+@media(max-width:768px){
+ .sidebar{bottom:auto;height:100vh;height:100svh;height:100dvh;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:0}
+ .sidebar-logo{padding-right:46px}
+ .sidebar-footer{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+ .sidebar-footer .sidebar-home{flex-shrink:0}
+ .sidebar-account .rit-profile{padding-top:14px;padding-bottom:14px}
+}
+@media(prefers-reduced-motion:reduce){.sidebar-account .rit-title.admin-radiance::before{animation:none;opacity:.25;transform:none}.sidebar-account .admin-radiance .ig-rays{display:none}}
