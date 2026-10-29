@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requirePermission('checkin');
 $pageTitle = '現場報到';
+$pageStyles = ['admin-lists.css'];
 $db  = getDB();
 $wid = currentWeddingId();
 
@@ -13,40 +14,26 @@ $s = $s->fetch();
 require_once __DIR__ . '/../includes/layout.php';
 ?>
 
-<div class="topbar">
+<div class="topbar admin-topbar">
   <h2>現場報到</h2>
-  <div class="topbar-actions">
-    <button class="btn btn-primary" onclick="openScanModal()">
-      <i class="ti ti-qrcode"></i> 掃描 QR 報到
-    </button>
-    <button class="btn" onclick="openModal('modal-manual')">
-      <i class="ti ti-user-check"></i> 手動報到
-    </button>
-  </div>
+<details class="admin-tools"><summary class="btn" aria-label="報到功能選單"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> 功能</summary><div class="admin-tools-menu"><button type="button" onclick="this.closest('details').open=false;openScanModal()">掃描 QR 報到</button><button type="button" onclick="this.closest('details').open=false;openModal('modal-manual')">手動報到</button></div></details>
 </div>
 
-<div class="content">
-  <div class="stats-row">
+<div class="content admin-list-content" data-kind="checkin">
+<div id="admin-list-frozen" class="admin-list-frozen">
+  <div class="stats-row admin-checkin-stats" id="admin-list-stats">
     <div class="stat-card"><div class="stat-label">已報到</div><div class="stat-value" id="ci-in" style="color:#3B6D11"><?= (int)$s['ci'] ?></div><div class="stat-sub">人</div></div>
     <div class="stat-card"><div class="stat-label">未到</div><div class="stat-value" id="ci-out"><?= $s['total'] - (int)$s['ci'] ?></div><div class="stat-sub">人</div></div>
-    <div class="stat-card"><div class="stat-label">到場率</div><div class="stat-value" id="ci-rate"><?= $s['total'] > 0 ? round($s['ci']/$s['total']*100) : 0 ?>%</div></div>
-    <div class="stat-card"><div class="stat-label">狀態</div><div class="stat-value" style="font-size:14px;color:#9C7F52">進行中</div></div>
+    <div class="stat-card"><div class="stat-label">報到率</div><div class="stat-value" id="ci-rate"><?= $s['total'] > 0 ? round($s['ci']/$s['total']*100) : 0 ?>%</div></div>
+
   </div>
 
-  <!-- 搜尋報到 -->
-  <div class="card" style="margin-bottom:16px">
-    <div class="search-bar">
-      <i class="ti ti-search" style="color:#8A7D6A"></i>
-      <input type="text" id="ci-q" placeholder="輸入賓客姓名快速報到..." oninput="searchCheckin()">
-    </div>
-    <div id="ci-results"></div>
-  </div>
-
+<div class="admin-list-tools"><i class="ti ti-search" aria-hidden="true"></i><input id="ci-q" placeholder="搜尋賓客姓名…" aria-label="搜尋賓客姓名"><button type="button" class="btn" id="admin-filter-open">篩選</button></div><div id="admin-list-summary" class="admin-list-summary" aria-live="polite" hidden></div><div id="admin-list-error" class="admin-inline-error" role="alert"></div>
+</div>
   <!-- 報到記錄 -->
-  <div class="card">
-    <div class="card-header"><h3>報到記錄</h3><span style="font-size:12px;color:#8A7D6A">最新在上</span></div>
-    <table>
-      <thead><tr><th>姓名</th><th>桌次</th><th>報到時間</th><th>操作</th></tr></thead>
+  <div class="card admin-list-card">
+    <table class="admin-list-table">
+      <thead><tr><th class="ci-name">賓客／報到時間</th><th class="ci-table">桌次</th><th class="ci-actions">操作</th></tr></thead>
       <tbody id="ci-log"></tbody>
     </table>
   </div>
@@ -110,6 +97,7 @@ async function api(body) {
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 async function searchCheckin() {
+  if (!document.getElementById('ci-results')) return;
   const q = document.getElementById('ci-q').value.trim();
   if (!q) { document.getElementById('ci-results').innerHTML=''; return; }
   const res = await fetch(`/wedding/api/checkin.php?q=${encodeURIComponent(q)}`);
@@ -172,30 +160,8 @@ function goAssignSeat(id) {
   }
 }
 
-async function loadLog() {
-  const res = await fetch('/wedding/api/checkin.php?log=1');
-  const data = await res.json();
-  if (!data.ok) return;
-  const tbody = document.getElementById('ci-log');
-  tbody.innerHTML = data.data.length
-    ? data.data.map(g=>`<tr>
-        <td><strong style="font-weight:500">${esc(g.name)}</strong></td>
-        <td>${g.table_name ? esc(g.table_name) : `<button class="btn-unassigned" onclick="goAssignSeat(${g.id})">待分配</button>`}</td>
-        <td style="color:#8A7D6A;font-size:12px">${esc(g.checked_in_at||'')}</td>
-        <td><button class="btn btn-sm" onclick="undoCheckin(${g.id})">取消報到</button></td>
-      </tr>`).join('')
-    : '<tr><td colspan="4" style="text-align:center;color:#8A7D6A;padding:20px">尚無報到記錄</td></tr>';
-}
-
-async function updateStats() {
-  const res = await fetch('/wedding/api/checkin.php?stats=1');
-  const data = await res.json();
-  if (!data.ok) return;
-  const {total, ci} = data.data;
-  document.getElementById('ci-in').textContent  = ci;
-  document.getElementById('ci-out').textContent  = total - ci;
-  document.getElementById('ci-rate').textContent = total > 0 ? Math.round(ci/total*100)+'%' : '0%';
-}
+function loadLog() { return adminListView.load(); }
+function updateStats() { /* loadLog refreshes both list and all statistics together. */ }
 
 let scanInstance = null;
 let scanGuestId  = null;
@@ -290,7 +256,8 @@ function resetScan() {
 function openModal(id){ document.getElementById(id).classList.add('open'); }
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 
-loadLog();
 </script>
+<dialog id="admin-list-dialog" class="admin-list-dialog" aria-labelledby="admin-dialog-title"><h3 id="admin-dialog-title" tabindex="-1" autofocus></h3><div id="admin-dialog-body"></div><div id="admin-dialog-actions" class="admin-dialog-actions"></div></dialog>
+<script src="/wedding/assets/js/admin-lists.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin-lists.js') ?>"></script>
 </div></div>
 </body></html>

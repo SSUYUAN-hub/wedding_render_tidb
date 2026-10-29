@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requirePermission('gift');
 $pageTitle = '禮金登記';
+$pageStyles = ['admin-lists.css'];
 $db  = getDB();
 $wid = currentWeddingId();
 
@@ -14,29 +15,25 @@ $avg = $s['cnt'] > 0 ? round($s['total'] / $s['cnt']) : 0;
 require_once __DIR__ . '/../includes/layout.php';
 ?>
 
-<div class="topbar">
+<div class="topbar admin-topbar">
   <h2>禮金登記</h2>
   <button class="btn btn-primary" onclick="openAddGift()"><i class="ti ti-plus"></i> 登記禮金</button>
 </div>
 
-<div class="content">
-  <div class="stats-row">
+<div class="content admin-list-content" data-kind="gift">
+  <div id="admin-list-frozen" class="admin-list-frozen">
+  <div class="stats-row" id="admin-list-stats">
     <div class="stat-card"><div class="stat-label">總禮金</div><div class="stat-value" id="g-total">$<?= number_format($s['total']) ?></div></div>
-    <div class="stat-card"><div class="stat-label">筆數</div><div class="stat-value" id="g-cnt"><?= $s['cnt'] ?></div><div class="stat-sub">筆</div></div>
-    <div class="stat-card"><div class="stat-label">平均</div><div class="stat-value" id="g-avg">$<?= number_format($avg) ?></div></div>
-    <div class="stat-card"><div class="stat-label">最高</div><div class="stat-value" id="g-max">$<?= number_format($s['max']) ?></div></div>
+    <div class="stat-card"><div class="stat-label">總筆數</div><div class="stat-value" id="g-cnt"><?= $s['cnt'] ?></div><div class="stat-sub">筆</div></div>
+    <div class="stat-card"><div class="stat-label">總平均</div><div class="stat-value" id="g-avg">$<?= number_format($avg) ?></div></div>
+    <div class="stat-card"><div class="stat-label">最高禮金</div><div class="stat-value" id="g-max">$<?= number_format($s['max']) ?></div></div>
   </div>
 
-  <div class="card">
-    <div class="search-bar">
-      <i class="ti ti-search" style="color:#8A7D6A"></i>
-      <input type="text" id="q" placeholder="搜尋姓名..." oninput="loadGifts()">
-      <?php if (hasEditPermission()): ?>
-      <button class="select-toggle" id="select-toggle-btn" onclick="toggleSelectMode()"><i class="ti ti-checklist"></i> 多選</button>
-      <?php endif; ?>
-    </div>
-    <table>
-      <thead><tr id="gift-thead-row"><th style="text-align:center">賓客</th><th class="col-secondary" style="text-align:center">關係</th><th style="text-align:center">金額</th><th class="col-secondary" style="text-align:center">方式</th><th class="col-secondary">備註</th><th style="text-align:center">操作</th></tr></thead>
+<div class="admin-list-tools"><i class="ti ti-search" aria-hidden="true"></i><input id="q" placeholder="搜尋賓客姓名…" aria-label="搜尋賓客姓名"><button type="button" class="btn" id="admin-filter-open">篩選</button><?php if (hasEditPermission()): ?><button class="select-toggle" id="select-toggle-btn" onclick="toggleSelectMode()">多選</button><?php endif; ?></div><div id="admin-list-summary" class="admin-list-summary" aria-live="polite" hidden></div><div id="admin-list-error" class="admin-inline-error" role="alert"></div>
+</div>
+  <div class="card admin-list-card">
+    <table class="admin-list-table">
+      <thead><tr id="gift-thead-row"><th class="gift-name">賓客</th><th class="admin-desktop-only">關係</th><th class="gift-amount">金額</th><th class="admin-desktop-only">方式</th><th class="admin-desktop-only">備註</th><th class="gift-actions">操作</th></tr></thead>
       <tbody id="gift-tbody"></tbody>
     </table>
   </div>
@@ -159,56 +156,7 @@ async function bulkDeleteGifts() {
   if (r.ok) { exitSelectMode(); } else alert(r.error);
 }
 
-async function loadGifts() {
-  const q = document.getElementById('q').value;
-  const res = await fetch(`/wedding/api/gift.php?q=${encodeURIComponent(q)}`);
-  const data = await res.json();
-  if (!data.ok) return;
-  const tbody = document.getElementById('gift-tbody');
-  const colspan = selectMode ? 7 : 6;
-  const theadRow = document.getElementById('gift-thead-row');
-  const existingChk = theadRow.querySelector('.bulk-chk-th');
-  if (selectMode && !existingChk) {
-    const th = document.createElement('th');
-    th.className = 'bulk-chk-th';
-    th.style.width = '34px';
-    th.innerHTML = '<input type="checkbox" class="bulk-chk" onclick="toggleSelectAll()">';
-    theadRow.insertBefore(th, theadRow.firstChild);
-  } else if (!selectMode && existingChk) {
-    existingChk.remove();
-  }
-  lastGiftIds = data.data.map(g => g.id);
-  if (!data.data.length) { tbody.innerHTML=`<tr><td colspan="${colspan}" style="text-align:center;color:#8A7D6A;padding:24px">尚無禮金記錄</td></tr>`; updateBulkBar(); return; }
-  tbody.innerHTML = data.data.map((g,i)=>{
-    const selected = selectedIds.has(g.id);
-    const pairs = {
-      '關係': esc(g.relation||'—'),
-      '方式': '<span class="badge badge-gray">' + (methodLabel[g.method]||g.method) + '</span>',
-      '備註': esc(g.note||'—')
-    };
-    return `<tr${selected ? ' class="row-selected"' : ''}>
-      ${selectMode ? `<td style="text-align:center"><input type="checkbox" class="bulk-chk" ${selected ? 'checked' : ''} onchange="toggleRowSelect(${g.id}, this)"></td>` : ''}
-      <td style="text-align:center">${esc(g.guest_name)}</td>
-      <td class="col-secondary" style="text-align:center;color:#8A7D6A">${esc(g.relation||'—')}</td>
-      <td style="text-align:center"><strong style="font-weight:500">$${Number(g.amount).toLocaleString()}</strong></td>
-      <td class="col-secondary" style="text-align:center"><span class="badge badge-gray">${methodLabel[g.method]||g.method}</span></td>
-      <td class="col-secondary col-note" style="color:#8A7D6A;font-size:12px">${esc(g.note||'—')}</td>
-      <td style="text-align:center;vertical-align:middle"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
-        <button class="btn btn-sm" data-detail="${escAttr(JSON.stringify(pairs))}" data-title="${escAttr(g.guest_name)}" onclick="showDetailModal(this)">詳細</button>
-        ${CAN_EDIT ? `<button class="btn btn-sm btn-danger" onclick="delGift(${g.id})">刪除</button>` : ''}
-      </div></td>
-    </tr>`;
-  }).join('');
-  updateBulkBar();
-
-  // 更新統計
-  const total = data.data.reduce((s,g)=>s+Number(g.amount),0);
-  const max   = Math.max(...data.data.map(g=>Number(g.amount)));
-  document.getElementById('g-total').textContent = '$'+total.toLocaleString();
-  document.getElementById('g-cnt').textContent   = data.data.length;
-  document.getElementById('g-avg').textContent   = '$'+(data.data.length?Math.round(total/data.data.length).toLocaleString():0);
-  document.getElementById('g-max').textContent   = '$'+max.toLocaleString();
-}
+function loadGifts() { return adminListView.load(); }
 
 // ===== G2 登記禮金：男方／女方＋姓名搜尋 =====
 const statusText = {confirmed:'已確認', pending:'待確認', declined:'婉拒'};
@@ -361,7 +309,8 @@ async function delGift(id) {
 
 function openModal(id){ document.getElementById(id).classList.add('open'); }
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
-loadGifts();
 </script>
+<dialog id="admin-list-dialog" class="admin-list-dialog" aria-labelledby="admin-dialog-title"><h3 id="admin-dialog-title" tabindex="-1" autofocus></h3><div id="admin-dialog-body"></div><div id="admin-dialog-actions" class="admin-dialog-actions"></div></dialog>
+<script src="/wedding/assets/js/admin-lists.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin-lists.js') ?>"></script>
 </div></div>
 </body></html>

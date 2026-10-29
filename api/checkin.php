@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/admin_lists.php';
 require_once __DIR__ . '/../includes/webpush.php';
 requireLogin();
 requirePermissionApi('checkin');
@@ -7,6 +8,24 @@ $db  = getDB();
 $wid = currentWeddingId();
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+
+    // G10 list: status narrows rows; classified population remains the rate denominator.
+    if (isset($_GET['list'])) {
+        $options=admin_list_options($db); $filter=admin_list_input($options,false);
+        $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.checked_in,g.checked_in_at,
+            t.name AS table_name, leaf.types AS leaf_types,leaf.main_id AS leaf_main,top.types AS top_types
+            FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id AND t.wedding_id=g.wedding_id
+            LEFT JOIN whos leaf ON leaf.id=g.relation_type_id LEFT JOIN whos top ON top.id=leaf.main_id
+            WHERE g.wedding_id=? ORDER BY g.checked_in_at DESC,g.id DESC");
+        $st->execute([$wid]); $rows=[];
+        foreach($st->fetchAll() as $r){
+            [$r['_side'],$r['_relation']]=admin_list_classify($r);
+            unset($r['leaf_types'],$r['leaf_main'],$r['top_types']);$rows[]=$r;
+        }
+        $matched=array_values(array_filter($rows,static fn($r)=>admin_list_matches($r,$filter)));
+        $visible=array_values(array_filter($matched,static fn($r)=>$filter['status']==='' || (int)$r['checked_in']===($filter['status']==='checked'?1:0)));
+        jsonOk(['rows'=>$visible,'overall'=>admin_checkin_stats($rows),'filtered'=>admin_checkin_stats($matched),'options'=>$options]);
+    }
     // 報到記錄
     if (isset($_GET['log'])) {
         $stmt = $db->prepare("SELECT g.*, t.name AS table_name

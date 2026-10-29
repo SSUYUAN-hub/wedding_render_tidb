@@ -1,0 +1,106 @@
+/* G10: scoped presentation for gift/check-in lists and account mobile views. */
+.admin-list-content{min-width:0;--admin-frozen-height:0px}
+.admin-list-frozen{position:sticky;top:0;background:#f8f4ec;z-index:12;padding:0 0 8px}
+.admin-list-content .stats-row{margin-bottom:10px;min-width:0}
+.admin-checkin-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-list-tools{display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border:1px solid #e6dcc8;border-radius:10px}
+.admin-list-tools input{flex:1;min-width:0;width:0;border:0;background:transparent;font:inherit;color:#3d362e;padding:5px 0}
+.admin-list-summary{background:#fff;border:1px solid #d9c6a5;border-radius:11px;padding:12px;margin:10px 0 0}
+.admin-summary-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px}
+.admin-summary-clear{border:0;background:none;color:#846535;font:inherit;font-size:12px;padding:8px;cursor:pointer}
+.admin-summary-conditions{font-size:12px;color:#74695c;overflow-wrap:anywhere;padding-bottom:10px;border-bottom:1px solid #e6dcc8}
+.admin-summary-values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-top:12px}
+.admin-summary-values small{font-size:12px;color:#74695c;display:block}
+.admin-summary-values strong{font-size:19px;font-weight:500;margin-top:5px;display:block;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.admin-summary-values.checkin{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-list-content .admin-list-card{overflow:visible}
+.admin-list-table{table-layout:fixed;width:100%}
+.admin-list-table th{position:sticky;top:var(--admin-frozen-height);z-index:11;text-align:center}
+.admin-list-table td{text-align:center;overflow-wrap:anywhere}
+.admin-list-table .admin-name-cell{text-align:left}
+.admin-list-actions{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.admin-mobile-only{display:none}
+.admin-guest-relation,.admin-checkin-time{font-size:12px;color:#74695c;margin-top:6px;overflow-wrap:anywhere}
+.admin-checkin-name{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-weight:500}
+.admin-checkin-name .badge{font-size:10px;white-space:nowrap;padding:3px 5px}
+.admin-list-dialog{position:fixed;inset:0;margin:auto;width:440px;max-width:calc(100% - 28px);max-height:90dvh;overflow:auto;border:1px solid #e6dcc8;border-radius:14px;padding:20px;background:#fffdf9;color:#3d362e}
+.admin-list-dialog::backdrop{background:#302a2559}
+.admin-list-dialog h3{font-size:16px;font-weight:500;margin-bottom:14px}
+.admin-list-dialog label{display:block;font-size:13px;color:#74695c;margin:12px 0}
+.admin-list-dialog input,.admin-list-dialog select,.admin-list-dialog textarea{display:block;width:100%;max-width:100%;min-width:0;font:inherit;font-size:16px;margin-top:6px;padding:10px;border:1px solid #d9c6a5;border-radius:8px;background:#fff;color:#3d362e}
+.admin-list-dialog textarea{min-height:80px;resize:vertical}
+.admin-list-dialog .admin-dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.admin-menu-action{display:block;width:100%;padding:14px 3px;text-align:left;border:0;border-bottom:1px solid #e6dcc8;background:transparent;color:#3d362e;font:inherit;cursor:pointer}
+.admin-menu-action.danger{color:#b23a22}
+.admin-menu-action:disabled{opacity:.5;cursor:default}
+.admin-tools{position:relative}
+.admin-tools summary{list-style:none;cursor:pointer}
+.admin-tools summary::-webkit-details-marker{display:none}
+.admin-tools-menu{position:absolute;right:0;top:calc(100% + 8px);width:200px;z-index:30;background:#fffdf9;border:1px solid #d9c6a5;box-shadow:0 8px 24px #3d362e1a;border-radius:10px;padding:6px}
+.admin-tools-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#3d362e;padding:12px;font:inherit;cursor:pointer}
+.accounts-mobile-table{display:none}
+.accounts-mobile-permissions{display:none}
+.admin-inline-error{color:#b23a22;font-size:13px;margin-top:10px}
+@media(max-width:768px){
+ .admin-topbar{flex-wrap:nowrap;align-items:center;gap:8px;padding-right:12px}
+ .admin-topbar h2{width:auto;white-space:nowrap}
+ .admin-topbar .topbar-actions{margin-left:auto;flex-wrap:nowrap}
+ .admin-topbar .btn{padding:8px 10px;min-height:38px}
+ .admin-list-content .stat-card{padding:12px 8px;min-width:0}
+ .admin-list-content .stat-value{font-size:22px;overflow-wrap:anywhere}
+ .admin-checkin-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .admin-list-tools{gap:6px;padding:8px}
+ .admin-list-tools input{font-size:16px}
+ .admin-list-tools .btn{padding:8px;min-height:38px}
+ .admin-summary-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-list-table th,.admin-list-table td{padding:12px 5px;font-size:12px}
+ .admin-list-table .admin-name-cell{text-align:left}
+ .admin-desktop-only{display:none!important}
+ .admin-mobile-only{display:initial}
+ .admin-list-actions.admin-mobile-only{display:flex;flex-wrap:nowrap;gap:4px}
+ .admin-list-actions .btn{font-size:12px;padding:6px;min-height:40px}
+ .admin-list-actions .admin-more{min-width:34px}
+ .admin-list-table .gift-name{width:29%}.admin-list-table .gift-amount{width:29%}.admin-list-table .gift-actions{width:42%}
+ .admin-list-table .ci-name{width:43%}.admin-list-table .ci-table{width:23%}.admin-list-table .ci-actions{width:34%}
+ .admin-checkin-name .badge{font-size:10px}
+ .admin-checkin-time{font-size:11px;font-variant-numeric:tabular-nums}
+ .admin-list-dialog{inset:auto 0 0;margin:0;width:100%;max-width:100%;border-radius:18px 18px 0 0;padding:20px}
+ .admin-list-content #modal-row-detail .modal{width:100%}
+ .accounts-content{min-width:0}
+ .accounts-content>.tabs{display:grid;grid-template-columns:1fr 1.25fr 1.1fr;gap:4px;padding:0;border:0;background:none;margin-bottom:12px}
+ .accounts-content>.tabs .tab-btn{position:static;top:auto;min-height:52px;padding:8px 3px;border:1px solid #e6dcc8;border-radius:9px;font-size:12px;background:#fffdf9}
+ .accounts-content>.tabs .tab-btn.active{background:#eee4cf;border-color:#b69c70}
+ .accounts-content .account-desktop-table{display:none}
+ .accounts-content .accounts-mobile-table{display:table;table-layout:fixed;width:100%}
+ .accounts-mobile-table th,.accounts-mobile-table td{padding:12px 5px;text-align:center;font-size:12px;overflow-wrap:anywhere}
+ .accounts-mobile-table th:first-child,.accounts-mobile-table td:first-child{width:36%;text-align:left;padding-left:10px}
+ .accounts-mobile-table th:nth-child(2),.accounts-mobile-table td:nth-child(2){width:23%}
+ .accounts-mobile-table th:last-child,.accounts-mobile-table td:last-child{width:41%}
+ .accounts-content .card{overflow:visible}
+ .accounts-content .perm-card{padding:12px;border:1px solid #e6dcc8;border-radius:12px}
+ .accounts-content .accounts-mobile-permissions{display:block}
+ .accounts-content .perm-desktop-wrapper,.accounts-content .perm-card-header,.accounts-content .add-group-row{display:none}
+ .accounts-group-picker{display:flex;gap:8px;margin-bottom:12px}
+ .accounts-group-picker select{flex:1;width:0;min-width:0;max-width:100%;padding:10px;font-size:16px;border:1px solid #d9c6a5;border-radius:9px;color:#3d362e;background:#fffdf9}
+ .accounts-permission{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;border-top:1px solid #e6dcc8;font-size:14px;padding:10px 0}
+ .accounts-permission input{width:20px;height:20px;accent-color:#9c7f52}
+ .accounts-mobile-saved{font-size:12px;color:#74695c;margin-top:10px}
+ .accounts-content .form-hint{overflow-wrap:anywhere}
+ .accounts-content .modal input,.accounts-content .modal select{font-size:16px;min-width:0;max-width:100%}
+}
+
+/* Keep hidden elements hidden even when mobile table/button rules supply display. */
+.accounts-content [hidden],.admin-topbar [hidden]{display:none!important}
+@media(max-width:768px){
+ .accounts-content #tab-accounts>.card>.card-header>.btn{display:none}
+ #account-mobile-dialog{inset:0;margin:auto;width:calc(100% - 28px);max-width:440px;border-radius:12px}
+ body:has(.admin-list-content[data-kind="gift"]) #modal-row-detail{align-items:flex-end}
+ body:has(.admin-list-content[data-kind="gift"]) #modal-row-detail .modal{width:100%;max-width:100%;border-radius:18px 18px 0 0;padding:20px}
+}
+@media(max-width:768px){
+ body:has(.accounts-content) .modal input,body:has(.accounts-content) .modal select{font-size:16px;min-width:0;max-width:100%}
+ .admin-list-content~.bulkbar{max-width:calc(100% - 28px);width:max-content;flex-wrap:wrap;justify-content:center;gap:8px;padding:10px 14px;border-radius:14px}
+}
+
+/* G10R2: account tab changes keep the same mobile header geometry. */
+@media(max-width:768px){.admin-topbar:has(#account-mobile-add){min-height:66px}}

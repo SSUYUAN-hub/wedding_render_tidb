@@ -3,15 +3,16 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requireAdmin();
 $pageTitle = '帳號管理';
+$pageStyles = ['admin-lists.css'];
 $db  = getDB();
 require_once __DIR__ . '/../includes/layout.php';
 ?>
 
-<div class="topbar">
-  <h2>帳號管理</h2>
+<div class="topbar admin-topbar">
+  <h2>帳號管理</h2><button type="button" class="btn btn-primary admin-mobile-only" id="account-mobile-add">＋ 新增帳號</button>
 </div>
 
-<div class="content">
+<div class="content accounts-content">
   <div class="tabs">
     <button class="tab-btn active" id="tab-btn-accounts" onclick="switchTab('accounts')">帳號列表</button>
     <button class="tab-btn" id="tab-btn-perms" onclick="switchTab('perms')">組別與權限設定</button>
@@ -27,12 +28,12 @@ require_once __DIR__ . '/../includes/layout.php';
         <span id="account-count"></span>
         <button class="btn btn-primary btn-sm" onclick="openAccountModal()"><i class="ti ti-user-plus"></i> 新增帳號</button>
       </div>
-      <table>
+      <table class="account-desktop-table">
         <thead>
           <tr><th>帳號</th><th>姓名</th><th>職稱</th><th>組別</th><th style="text-align:center">操作</th></tr>
         </thead>
         <tbody id="account-tbody"></tbody>
-      </table>
+      </table><table class="accounts-mobile-table"><thead><tr><th>姓名／職稱</th><th>組別</th><th>操作</th></tr></thead><tbody id="account-mobile-rows"></tbody></table>
     </div>
   </div>
 
@@ -46,9 +47,10 @@ require_once __DIR__ . '/../includes/layout.php';
         <input type="text" id="new-group-name" placeholder="輸入新組別名稱，例：接待組">
         <button class="btn btn-primary btn-sm" onclick="addGroup()"><i class="ti ti-plus"></i> 新增組別</button>
       </div>
-      <div style="overflow-x:auto">
+      <div class="perm-desktop-wrapper" style="overflow-x:auto">
         <table class="perm-table" id="perm-table"></table>
       </div>
+      <div class="accounts-mobile-permissions" id="accounts-mobile-permissions"></div>
       <div class="form-hint" style="margin-top:10px">勾選某組別可以使用的功能，變更會立即儲存；組別名稱可以直接點擊修改；「帳號管理」僅最高權限可以使用，其他組別無法勾選。</div>
     </div>
   </div>
@@ -56,12 +58,12 @@ require_once __DIR__ . '/../includes/layout.php';
   <!-- 待審核帳號 -->
   <div id="tab-pending" style="display:none">
     <div class="card">
-      <table>
+      <table class="account-desktop-table">
         <thead>
           <tr><th>姓名</th><th>帳號</th><th>電子信箱</th><th>電話</th><th>申請時間</th><th style="text-align:center">操作</th></tr>
         </thead>
         <tbody id="pending-tbody"></tbody>
-      </table>
+      </table><table class="accounts-mobile-table" id="pending-mobile-table"><thead><tr><th>姓名</th><th>申請時間</th><th>操作</th></tr></thead><tbody id="pending-mobile-rows"></tbody></table>
       <div class="empty-state" id="pending-empty" style="display:none">
         <i class="ti ti-inbox"></i>
         目前沒有待審核的帳號申請
@@ -422,7 +424,7 @@ function renderPermTable(){
         ' onchange="togglePerm(' + g.id + ',\'' + m.key + '\',this)"></td>';
     }).join('');
     // 編輯權限欄位：最高權限組別固定勾選、鎖定；其他組別可自由切換
-    const editChecked  = g.permissions[EDIT_MODULE.key] ? 'checked' : '';
+    const editChecked  = (g.is_locked == 1 || g.permissions[EDIT_MODULE.key]) ? 'checked' : '';
     const editDisabled = g.is_locked == 1 ? 'disabled' : '';
     const editCell = '<td class="perm-col-edit"><input type="checkbox" class="perm-check" ' + editChecked + ' ' + editDisabled +
       ' onchange="togglePerm(' + g.id + ',\'' + EDIT_MODULE.key + '\',this)"></td>';
@@ -508,7 +510,8 @@ async function deleteGroup(groupId){
   loadAll();
 }
 
-loadAll();
 </script>
+<dialog id="account-mobile-dialog" class="admin-list-dialog" aria-labelledby="account-mobile-title"><h3 id="account-mobile-title" tabindex="-1" autofocus></h3><div id="account-mobile-body"></div><div class="admin-dialog-actions" id="account-mobile-actions"></div></dialog>
+<script src="/wedding/assets/js/accounts-mobile.js?v=<?= filemtime(__DIR__ . '/../assets/js/accounts-mobile.js') ?>"></script>
 </div></div>
 </body></html>

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/admin_lists.php';
 requireLogin();
 requirePermissionApi('gift');
 $db  = getDB();
@@ -75,6 +76,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         jsonOk(gift_side_guests($db, $wid, $side, $q, false, 20));
     }
 
+
+    if (isset($_GET['summary'])) {
+        $options = admin_list_options($db); $filter = admin_list_input($options, true);
+        $st = $db->prepare("SELECT r.*, g.id AS linked_guest_id, g.relation_type_id, g.relation AS guest_relation,
+            leaf.types AS leaf_types, leaf.main_id AS leaf_main, top.types AS top_types
+            FROM gift_records r LEFT JOIN guests g ON g.id=r.guest_id AND g.wedding_id=r.wedding_id
+            LEFT JOIN whos leaf ON leaf.id=g.relation_type_id LEFT JOIN whos top ON top.id=leaf.main_id
+            WHERE r.wedding_id=? ORDER BY r.recorded_at DESC, r.id DESC");
+        $st->execute([$wid]); $rows=[];
+        foreach ($st->fetchAll() as $r) {
+            [$r['_side'],$r['_relation']] = admin_list_classify($r);
+            if ($r['linked_guest_id'] !== null) {
+                [, $detail] = gift_guest_side(['relation_type_id'=>$r['relation_type_id'], 'relation'=>$r['guest_relation'],
+                    'leaf_types'=>$r['leaf_types'], 'leaf_main'=>$r['leaf_main'], 'top_types'=>$r['top_types']]);
+                if ($detail !== '') $r['relation']=$detail;
+            }
+            unset($r['linked_guest_id'],$r['guest_relation'],$r['leaf_types'],$r['leaf_main'],$r['top_types']);
+            $rows[]=$r;
+        }
+        $matched=array_values(array_filter($rows,static fn($r)=>admin_list_matches($r,$filter)));
+        jsonOk(['rows'=>$matched,'overall'=>admin_gift_stats($rows),'filtered'=>admin_gift_stats($matched),'options'=>$options]);
+    }
     $q = '%'.trim($_GET['q'] ?? '').'%';
     // G2-1（2026-10-21）：有連結賓客的禮金，關係改為顯示賓客「目前」的詳細關係（規則同登記時）；
     // 沒有連結賓客（舊紀錄、賓客已刪除）照舊顯示登記當下存下的 relation。資料表內的 relation 不改寫。
@@ -174,6 +197,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw $e;
         }
         jsonOk(['id' => $newId, 'guest_id' => $gid, 'created_guest' => $createGuest, 'relation' => $relation]);
+    }
+
+    // G10: update only the gift fields. Guest identity/link and recording time are immutable here.
+    if ($action === 'update') {
+        requireEditApi();
+        $id = filter_var($body['id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $amount = filter_var($body['amount'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>2147483647]]);
+        $method = $body['method'] ?? ''; $note = $body['note'] ?? '';
+        if (!$id || !$amount || !is_string($method) || !in_array($method,['cash','envelope','transfer','other'],true)
+            || !is_string($note) || mb_strlen($note)>200) jsonErr('請確認金額、方式及備註');
+        $db->beginTransaction();
+        try {
+            $st=$db->prepare('SELECT id FROM gift_records WHERE id=? AND wedding_id=? FOR UPDATE');
+            $st->execute([$id,$wid]);
+            if (!$st->fetch()) gift_abort($db,'找不到這筆禮金登記',404);
+            $db->prepare('UPDATE gift_records SET amount=?,method=?,note=? WHERE id=? AND wedding_id=?')->execute([$amount,$method,trim($note),$id,$wid]);
+            $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        jsonOk();
     }
     if ($action === 'delete') {
         requireEditApi();
