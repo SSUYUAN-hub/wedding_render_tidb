@@ -369,3 +369,7 @@ html:has(.modal-overlay.open), html:has(dialog[open]),
 body:has(.modal-overlay.open), body:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
 body:has(.modal-overlay.open) .content, body:has(dialog[open]) .content { overflow: hidden; overscroll-behavior: none; }
 .modal, dialog { overscroll-behavior: contain; }
+/* G12：後台頁面整頁固定（iOS 主畫面 App 不再整頁拖動、回彈）；只有內容區捲動，捲到頂／底不回彈 */
+html:has(> body > .app), body:has(> .app) { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.app { height: 100vh; height: 100dvh; }
+.content { overscroll-behavior-y: none; }
