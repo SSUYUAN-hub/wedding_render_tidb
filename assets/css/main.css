@@ -364,3 +364,8 @@ table.select-mode .bulk-static-col { display: table-cell; }
 
 /* 備註欄固定寬度（2026-10-18）：單行顯示，超出以「…」結尾；完整內容於「詳細」視窗查看（匯入預覽頁以滑鼠提示查看） */
 .col-note { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* G11-2：彈出視窗開著時鎖住背景頁捲動，視窗內容捲到底也不帶動背景 */
+html:has(.modal-overlay.open), html:has(dialog[open]),
+body:has(.modal-overlay.open), body:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+body:has(.modal-overlay.open) .content, body:has(dialog[open]) .content { overflow: hidden; overscroll-behavior: none; }
+.modal, dialog { overscroll-behavior: contain; }

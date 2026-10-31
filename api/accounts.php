@@ -73,8 +73,35 @@ if ($action === 'update') {
     $title    = trim($body['title'] ?? '');
     $groupId  = (int)($body['group_id'] ?? 0);
     $password = $body['password'] ?? '';
+    $newAccount = array_key_exists('account', $body) ? trim((string)$body['account']) : null;
 
     if (!$id || !$name || !$groupId) jsonErr('請填寫完整的帳號資訊');
+
+    // G11-1：最高權限可修改登入帳號；預設管理帳號 admin 不能修改。
+    // 系統產生的佔位信箱（舊帳號@wedding.local）同步改成新帳號，首次設定判斷不變；使用者自己的信箱不動。
+    $accSet = null;
+    if ($newAccount !== null) {
+        $cur = $db->prepare("SELECT account, email FROM users WHERE id = ? AND status = 'active'");
+        $cur->execute([$id]);
+        $curRow = $cur->fetch();
+        if (!$curRow) jsonErr('找不到這個帳號', 404);
+        if ($newAccount !== $curRow['account']) {
+            if (strtolower($curRow['account']) === 'admin') jsonErr('預設管理帳號 admin 不能修改');
+            if ($newAccount === '') jsonErr('請輸入帳號');
+            if (mb_strlen($newAccount) > 50) jsonErr('帳號最多 50 個字');
+            $dup = $db->prepare("SELECT COUNT(*) FROM users WHERE account = ? AND id <> ?");
+            $dup->execute([$newAccount, $id]);
+            if ($dup->fetchColumn() > 0) jsonErr('這個帳號名稱已經有人使用了');
+            $newEmail = null;
+            if (strtolower((string)$curRow['email']) === strtolower($curRow['account'] . '@wedding.local')) {
+                $newEmail = $newAccount . '@wedding.local';
+                $edup = $db->prepare("SELECT COUNT(*) FROM users WHERE email = ? AND id <> ?");
+                $edup->execute([$newEmail, $id]);
+                if ($edup->fetchColumn() > 0) jsonErr('這個帳號名稱已經有人使用了');
+            }
+            $accSet = [$newAccount, $newEmail];
+        }
+    }
 
     if ($id === (int)$me['id'] && $groupId !== (int)$me['group_id']) {
         jsonErr('無法修改自己的組別，避免把自己鎖在系統外面');
@@ -104,7 +131,22 @@ if ($action === 'update') {
             throw $e;
         }
     }
+    if (!$isSelf && $accSet !== null) $db->beginTransaction(); // 帳號與其他欄位一起成功或一起不改
     try {
+        if ($accSet !== null) {
+            [$na, $ne] = $accSet;
+            try {
+                if ($ne !== null) {
+                    $db->prepare("UPDATE users SET account=?, email=? WHERE id=?")->execute([$na, $ne, $id]);
+                } else {
+                    $db->prepare("UPDATE users SET account=? WHERE id=?")->execute([$na, $id]);
+                }
+            } catch (PDOException $e) {
+                if ($e->getCode() !== '23000') throw $e;
+                if ($db->inTransaction()) $db->rollBack();
+                jsonErr('這個帳號名稱已經有人使用了');
+            }
+        }
         if ($hash !== null) {
             $db->prepare("UPDATE users SET name=?, title=?, group_id=?, password=? WHERE id=?")
                ->execute([$name, $title, $groupId, $hash, $id]);
@@ -112,7 +154,7 @@ if ($action === 'update') {
             $db->prepare("UPDATE users SET name=?, title=?, group_id=? WHERE id=?")
                ->execute([$name, $title, $groupId, $id]);
         }
-        if ($isSelf) $db->commit();
+        if ($db->inTransaction()) $db->commit();
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
         throw $e;

@@ -1,6 +1,8 @@
 /* G10: scoped presentation for gift/check-in lists and account mobile views. */
-.admin-list-content{min-width:0;--admin-frozen-height:0px}
+.admin-list-content{min-width:0;--admin-frozen-height:0px;--admin-content-pad:20px}
 .admin-list-frozen{position:sticky;top:0;background:#f8f4ec;z-index:12;padding:0 0 8px}
+/* G11-4：置頂後，上方內容區內距那段空隙用同底色蓋住（只在置頂時出現，不影響版面） */
+.admin-list-frozen.is-stuck::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--admin-content-pad);background:#f8f4ec}
 .admin-list-content .stats-row{margin-bottom:10px;min-width:0}
 .admin-checkin-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .admin-list-tools{display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border:1px solid #e6dcc8;border-radius:10px}
@@ -42,6 +44,7 @@
 .accounts-mobile-permissions{display:none}
 .admin-inline-error{color:#b23a22;font-size:13px;margin-top:10px}
 @media(max-width:768px){
+ .admin-list-content{--admin-content-pad:14px}
  .admin-topbar{flex-wrap:nowrap;align-items:center;gap:8px;padding-right:12px}
  .admin-topbar h2{width:auto;white-space:nowrap}
  .admin-topbar .topbar-actions{margin-left:auto;flex-wrap:nowrap}
@@ -104,3 +107,7 @@
 
 /* G10R2: account tab changes keep the same mobile header geometry. */
 @media(max-width:768px){.admin-topbar:has(#account-mobile-add){min-height:66px}}
+/* G11-1：⋯ 視窗標題只用來接住焦點，不顯示焦點外框；修改帳號確認視窗 */
+#account-mobile-title:focus{outline:none}
+.acc-change-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin:4px 0 10px;overflow-wrap:anywhere}
+.acc-change-label{color:#74695c}

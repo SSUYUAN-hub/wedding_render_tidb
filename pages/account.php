@@ -80,7 +80,8 @@ require_once __DIR__ . '/../includes/layout.php';
     <input type="hidden" id="a-editing-id">
     <div class="form-group">
       <label>帳號</label>
-      <input type="text" id="a-account" placeholder="登入用帳號">
+      <input type="text" id="a-account" placeholder="登入用帳號" maxlength="50">
+      <div class="form-hint" id="a-account-hint" style="display:none">預設管理帳號 admin 不能修改</div>
     </div>
     <div class="form-group" id="a-password-group">
       <label id="a-password-label">初始密碼</label>
@@ -102,6 +103,22 @@ require_once __DIR__ . '/../includes/layout.php';
     <div class="modal-footer">
       <button class="btn" onclick="closeModal('modal-account')">取消</button>
       <button class="btn btn-primary" onclick="saveAccount()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- G11-1：修改登入帳號前確認 -->
+<div class="modal-overlay" id="modal-account-confirm" style="z-index:120">
+  <div class="modal" style="width:360px">
+    <h3>確定要修改登入帳號嗎？</h3>
+    <div class="acc-change-grid">
+      <span class="acc-change-label">原本</span><span id="acc-confirm-old"></span>
+      <span class="acc-change-label">修改後</span><strong id="acc-confirm-new"></strong>
+    </div>
+    <div class="form-hint">對方之後要用新帳號登入，請記得通知他。</div>
+    <div class="modal-footer">
+      <button class="btn" id="acc-confirm-no">取消</button>
+      <button class="btn btn-primary" id="acc-confirm-yes">確定修改</button>
     </div>
   </div>
 </div>
@@ -335,8 +352,12 @@ function openAccountModal(id){
     const isSelf = a.id == ME.id;
     document.getElementById('account-modal-title').textContent = '編輯帳號';
     document.getElementById('a-editing-id').value = id;
+    // G11-1：最高權限可修改所有人的登入帳號，只有預設管理帳號 admin 維持鎖定
+    const accLocked = String(a.account).toLowerCase() === 'admin';
     document.getElementById('a-account').value = a.account;
-    document.getElementById('a-account').disabled = true;
+    document.getElementById('a-account').dataset.orig = a.account;
+    document.getElementById('a-account').disabled = accLocked;
+    document.getElementById('a-account-hint').style.display = accLocked ? '' : 'none';
     document.getElementById('a-password-label').textContent = '新密碼（留空則不修改）';
     document.getElementById('a-password').value = '';
     document.getElementById('a-password').placeholder = '留空表示不修改密碼';
@@ -348,7 +369,9 @@ function openAccountModal(id){
     document.getElementById('account-modal-title').textContent = '新增帳號';
     document.getElementById('a-editing-id').value = '';
     document.getElementById('a-account').value = '';
+    document.getElementById('a-account').dataset.orig = '';
     document.getElementById('a-account').disabled = false;
+    document.getElementById('a-account-hint').style.display = 'none';
     document.getElementById('a-password-label').textContent = '初始密碼';
     document.getElementById('a-password').value = '';
     document.getElementById('a-password').placeholder = '設定登入密碼';
@@ -360,6 +383,18 @@ function openAccountModal(id){
 }
 
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+
+function confirmAccountChange(oldAcc, newAcc){
+  document.getElementById('acc-confirm-old').textContent = oldAcc;
+  document.getElementById('acc-confirm-new').textContent = newAcc;
+  return new Promise(function(resolve){
+    const yes = document.getElementById('acc-confirm-yes'), no = document.getElementById('acc-confirm-no');
+    const done = function(v){ yes.onclick = no.onclick = null; closeModal('modal-account-confirm'); resolve(v); };
+    yes.onclick = function(){ done(true); };
+    no.onclick = function(){ done(false); };
+    document.getElementById('modal-account-confirm').classList.add('open');
+  });
+}
 
 async function saveAccount(){
   const editingId = document.getElementById('a-editing-id').value;
@@ -377,7 +412,14 @@ async function saveAccount(){
     ? { csrf: CSRF, action: 'update', id: editingId, name, title, group_id: groupId, password: pw }
     : { csrf: CSRF, action: 'create', account, password: pw, name, title, group_id: groupId };
 
-  if (!editingId && !account) { alertBox.innerHTML = '<div class="alert alert-error">請輸入帳號</div>'; return; }
+  if (!account && (!editingId || !document.getElementById('a-account').disabled)) { alertBox.innerHTML = '<div class="alert alert-error">請輸入帳號</div>'; return; }
+
+  // G11-1：帳號有改時，儲存前先確認
+  const origAccount = document.getElementById('a-account').dataset.orig || '';
+  if (editingId && !document.getElementById('a-account').disabled && account !== origAccount) {
+    if (!(await confirmAccountChange(origAccount, account))) return;
+    payload.account = account;
+  }
 
   const res = await fetch('/wedding/api/accounts.php', {
     method: 'POST',
