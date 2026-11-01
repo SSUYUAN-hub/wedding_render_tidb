@@ -191,6 +191,27 @@ function requireAdmin(): void {
     if (!isAdmin()) denyAccess();
 }
 
+// G14（2026-11-01）：登入後的首頁＝第一個有權限的功能頁，順序與側欄相同；只回傳下列固定站內路徑。
+// 婚禮資料、帳號管理沿用各頁規則（只看最高權限）。都沒有權限時回 null，由呼叫端顯示無權限頁。
+// 呼叫前須已通過 requireLogin()。
+function wedding_home_url(): ?string {
+    $pages = [
+        ['guests',  '/wedding/pages/guests.php'],
+        ['rsvp',    '/wedding/pages/rsvp.php'],
+        ['seats',   '/wedding/pages/seats.php'],
+        ['checkin', '/wedding/pages/checkin.php'],
+        ['gift',    '/wedding/pages/gift.php'],
+        ['budget',  '/wedding/pages/budget.php'],
+        ['wedding', '/wedding/pages/wedding.php'],
+        ['account', '/wedding/pages/account.php'],
+    ];
+    foreach ($pages as [$key, $url]) {
+        $allowed = in_array($key, ['wedding', 'account'], true) ? isAdmin() : hasPermission($key);
+        if ($allowed) return $url;
+    }
+    return null;
+}
+
 // 是否具有編輯權限：沒有編輯權限只能查詢／查看詳細資料，
 // 「新增」不受此限制，「修改既有資料」與「刪除」才受限制。
 // 最高權限（鎖定）組別一律視為有編輯權限。

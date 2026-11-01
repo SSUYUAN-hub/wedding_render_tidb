@@ -3,8 +3,10 @@
 require_once __DIR__ . '/includes/auth.php';
 requireLogin();
 $me = wedding_auth_row();
+// G14：完成設定後的去處＝第一個有權限的功能頁；零權限時交給 login.php 顯示無權限頁
+$homeUrl = wedding_home_url() ?? '/wedding/login.php';
 if (!wedding_is_placeholder_email($me['email'] ?? '')) {
-    header('Location: /wedding/pages/guests.php');
+    header('Location: ' . $homeUrl);
     exit;
 }
 $csrf = csrfToken();
@@ -49,6 +51,7 @@ $csrf = csrfToken();
 </div>
 
 <script>
+var HOME_URL = <?= json_encode($homeUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; // G14
 const CSRF = <?= json_encode($csrf) ?>;
 var emailOk = false;   // 只有伺服器比對結果為「可用」才是 true
 var pwOk = false;      // 新密碼長度足夠且兩次相同才是 true
@@ -98,7 +101,7 @@ async function post(params){
   });
   if (res.status === 401) { location.href = '/wedding/login.php'; return null; }
   var data = await res.json();
-  if (!data.ok && data.data && data.data.done) { location.href = '/wedding/pages/guests.php'; return null; }
+  if (!data.ok && data.data && data.data.done) { location.href = HOME_URL; return null; }
   return data;
 }
 
@@ -145,7 +148,7 @@ async function submitSetup(){
     }
     var d = data.data || {};
     if (d.relogin) { alert(d.message); location.href = '/wedding/login.php'; return; }
-    location.href = '/wedding/pages/guests.php';
+    location.href = HOME_URL;
   } catch (e) {
     setAlert('連線失敗，請稍後再試');
   } finally {

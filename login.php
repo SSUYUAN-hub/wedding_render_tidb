@@ -3,7 +3,11 @@ require_once __DIR__ . '/includes/auth.php'; // 由 auth.php 啟動 Session
 require_once __DIR__ . '/includes/rate_limit.php';
 
 if (!empty($_SESSION['user_id'])) {
-    header('Location: /wedding/pages/guests.php'); // 失效的登入會在該頁被清除並導回此處
+    // G14：先驗證登入（失效→清除並回登入頁；佔位信箱→首次設定頁），再進第一個有權限的功能頁
+    requireLogin();
+    $home = wedding_home_url();
+    if ($home === null) denyAccess();
+    header('Location: ' . $home);
     exit;
 }
 
@@ -67,7 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: /wedding/first_setup.php'); // 管理者建立的帳號：首次登入先設定信箱與密碼
             exit;
         } else {
-            header('Location: /wedding/pages/guests.php');
+            // G14：新登入的 Session 已由 wedding_login_session 建立，依權限進第一個功能頁；零權限顯示無權限頁
+            $home = wedding_home_url();
+            if ($home === null) denyAccess();
+            header('Location: ' . $home);
             exit;
         }
     }

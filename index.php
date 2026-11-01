@@ -291,7 +291,7 @@ $heroLocation = ($cityShort !== '' && $venue !== '' ? htmlspecialchars($cityShor
         <a href="#timeline">婚禮流程</a>
         <a href="#rsvp">問卷回覆</a>
         <a href="#transport">交通資訊</a>
-        <a class="admin-link" href="/wedding/<?= $showManagementReturn ? 'pages/guests.php' : 'login.php' ?>"><i class="ti ti-user-circle"></i> <?= $showManagementReturn ? '返回管理' : '管理登入' ?></a>
+        <a class="admin-link" href="/wedding/login.php"><i class="ti ti-user-circle"></i> <?= $showManagementReturn ? '返回管理' : '管理登入' ?></a>
       </nav>
       <button class="menu-button" id="menuButton" aria-label="開啟選單">☰</button>
     </div>

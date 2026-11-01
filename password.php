@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/auth.php';
 requireLogin();
 $csrf = csrfToken();
+$homeUrl = wedding_home_url() ?? '/wedding/login.php'; // G14：返回系統＝第一個有權限的功能頁
 ?>
 <!DOCTYPE html>
 <html lang="zh-Hant">
@@ -43,7 +44,7 @@ $csrf = csrfToken();
       <div style="font-size:14px;margin-bottom:6px" id="done-msg"></div>
     </div>
 
-    <a class="back-link" href="/wedding/pages/guests.php">&larr; 返回系統</a>
+    <a class="back-link" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>">&larr; 返回系統</a>
   </div>
 </div>
 
