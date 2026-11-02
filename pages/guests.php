@@ -152,7 +152,7 @@ require_once __DIR__ . '/../includes/layout.php';
     <input type="hidden" id="e-id">
     <div class="form-group"><label>姓名 *</label><input type="text" id="e-name">
       <div id="e-rsvp-name" style="display:none;font-size:12px;color:#8A7D6A;margin-top:4px"></div></div>
-    <div class="form-group"><label>桌次</label>
+    <div class="form-group"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><label>桌次</label><span id="e-head-tag" class="badge badge-purple" style="display:none;margin-bottom:6px"></span></div>
       <select id="e-table">
         <option value="">待分配</option>
         <?php foreach ($tableOpts as $t): ?>
@@ -638,7 +638,9 @@ async function saveGuest() {
 function openEdit(g) {
   document.getElementById('e-id').value = g.id;
   document.getElementById('e-name').value = g.name;
-  document.getElementById('e-table').value = g.table_id || '';
+  // G16：記下原本桌次與主桌人數，桌次顯示依目前輸入人數判斷（每次開啟都重設，不殘留上一位）
+  editSeat = { tableId: g.table_id ? String(g.table_id) : '', head: parseInt(g.head_table_count) || 0 };
+  document.getElementById('e-table').value = editSeat.tableId;
   setRelationSelects('e', g.relation_type_id || null);
   document.getElementById('e-status').value = g.rsvp_status;
   document.getElementById('e-phone').value = g.phone || '';
@@ -649,19 +651,50 @@ function openEdit(g) {
   rn.textContent = g.rsvp_name ? ('表單填：' + g.rsvp_name) : '';
   document.getElementById('e-unflag-wrap').style.display = g.not_in_list == 1 ? 'block' : 'none';
   document.getElementById('e-confirm-in-list').checked = false;
+  refreshEditSeat();
   openModal('modal-edit');
 }
+
+// G16（2026-11-03）：主桌指定（head_table_count）在座位安排頁調整；編輯視窗只反映，不改主桌人數。
+// 全員主桌：桌次顯示「主桌」並鎖定（臨時選項只供顯示，儲存時送回原本桌次）；部分主桌：可選其餘人數的桌次並顯示「另 N 人在主桌」。
+let editSeat = { tableId: '', head: 0 };
+function refreshEditSeat() {
+  const sel = document.getElementById('e-table'), tag = document.getElementById('e-head-tag');
+  const tmp = sel.querySelector('option[data-head-display]');
+  const count = parseInt(document.getElementById('e-count').value) || 1;
+  const head = editSeat.head, allHead = head > 0 && count - head <= 0;
+  if (allHead) {
+    if (!tmp) { const o = document.createElement('option'); o.value = '__head__'; o.textContent = '主桌'; o.dataset.headDisplay = '1'; sel.prepend(o); }
+    sel.value = '__head__'; sel.disabled = true;
+  } else {
+    const wasLocked = sel.disabled || !!tmp;
+    if (tmp) tmp.remove();
+    sel.disabled = false;
+    if (wasLocked) sel.value = editSeat.tableId;
+  }
+  const extra = head > 0 && !allHead;
+  tag.style.display = extra ? '' : 'none';
+  tag.innerHTML = extra ? '<i class="ti ti-crown"></i> 另' + head + '人在主桌' : '';
+}
+document.getElementById('e-count').addEventListener('input', refreshEditSeat);
 
 async function updateGuest() {
   const name = document.getElementById('e-name').value.trim();
   if (!name) { alert('請輸入姓名'); return; }
   const q = collectQuestionnaire('e');
   if (!q) return;
+  // G16 防呆（使用者 2026-11-03 同意）：出席人數不能少於已指定主桌的人數
+  if (editSeat.head > 0 && q.headcount < editSeat.head) {
+    alert('出席人數不能少於已指定主桌的 ' + editSeat.head + ' 人，請先到座位安排調整主桌人數');
+    return;
+  }
+  const sel = document.getElementById('e-table');
+  const tableVal = sel.disabled ? editSeat.tableId : sel.value;   // 鎖定（全員主桌）時送回原本桌次
   const r = await api('/wedding/api/guests.php', {
     action:'update',
     id: document.getElementById('e-id').value,
     name,
-    table_id: document.getElementById('e-table').value || null,
+    table_id: tableVal || null,
     relation_type_id: document.getElementById('e-relation-sub').value || null,
     rsvp_status: document.getElementById('e-status').value,
     phone: document.getElementById('e-phone').value,
