@@ -7,7 +7,7 @@ function sidebar_identity(string $title, string $group): array {
         'admin' => ['系統管理', 'admin-radiance', ''],
         'coordinator' => ['總召', 'coordinator-halo', 'ti-compass'],
         'gifts' => ['收禮', 'gifts-orbit', 'ti-gift'],
-        'reception' => ['接待', 'reception-border', 'ti-handshake'],
+        'reception' => ['接待', 'reception-border', 'ti-heart-handshake'], // G15：Tabler 2.44.0 沒有 ti-handshake
     ];
     foreach ([$title, $group] as $label) {
         foreach ($styles as $key => [$word, $effect, $icon]) {

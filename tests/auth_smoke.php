@@ -87,12 +87,14 @@ final class Client {
         return is_array($d) ? $d : null;
     }
 
-    // 登入：回傳是否成功（302 → guests.php）
+    // 登入：回傳是否成功（302 → 第一個有權限的功能頁）
+    // T1（2026-11-02）：G14 起登入後依組別權限進入功能頁，不一定是 guests.php；A1 另行嚴格檢查 guests.php。
     public function login(string $acc, string $pw): bool {
         $g = $this->req('GET', LOGIN);
         if (!preg_match('/name="csrf" value="([0-9a-f]{64})"/', $g['body'], $m)) return false;
         $r = $this->req('POST', LOGIN, ['account' => $acc, 'password' => $pw, 'csrf' => $m[1]]);
-        return $r['status'] === 302 && $r['loc'] === '/wedding/pages/guests.php';
+        $homes = ['guests', 'rsvp', 'seats', 'checkin', 'gift', 'budget', 'wedding', 'account'];
+        return $r['status'] === 302 && in_array($r['loc'], array_map(fn($h) => "/wedding/pages/$h.php", $homes), true);
     }
 
     public function csrf(): ?string {

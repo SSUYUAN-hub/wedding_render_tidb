@@ -112,7 +112,7 @@
 
 .sidebar-account .rit-title.reception-border{
  color:#fff0c4;
- border:3px solid #9baf7b;
+ border:1px solid #9baf7b; /* G15：原 3px，改細線讓內側金邊露出 */
  background:#294538;
  animation:none;
  overflow:hidden;
@@ -132,7 +132,7 @@
 .sidebar-account .rit-title.reception-border::after{
  content:'';
  position:absolute;
- inset:0;
+ inset:2px; /* G15：原 0，深綠底內縮 2px，旋轉金色光帶在四周露出一圈 */
  width:auto;
  height:auto;
  border:0;
