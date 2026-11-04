@@ -64,6 +64,22 @@ function seats_abort(PDO $db, string $msg, int $code = 400, mixed $data = null):
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
+    // G18（2026-11-04 使用者選 A）：座位安排統計（唯讀）。只算已確認出席賓客：
+    // 已安排＝已排一般桌的人數（出席－主桌人數）＋指定主桌人數（每位不超過出席人數）；新郎新娘固定 2 位不算。
+    // 預計出席＝已確認 headcount 合計（與賓客管理相同）；未安排＝預計出席－已安排（不小於 0）。
+    if (isset($_GET['summary'])) {
+        $t = $db->prepare("SELECT COUNT(*) FROM tables_setup WHERE wedding_id=?");
+        $t->execute([$wid]);
+        $g = $db->prepare("SELECT COALESCE(SUM(headcount),0) AS expected,
+                COALESCE(SUM(LEAST(headcount, GREATEST(head_table_count,0)
+                    + CASE WHEN table_id IS NOT NULL THEN GREATEST(headcount - head_table_count, 0) ELSE 0 END)),0) AS seated
+            FROM guests WHERE wedding_id=? AND rsvp_status='confirmed'");
+        $g->execute([$wid]);
+        $r = $g->fetch();
+        $expected = (int)$r['expected']; $seated = (int)$r['seated'];
+        jsonOk(['tables' => (int)$t->fetchColumn(), 'seated' => $seated, 'unseated' => max(0, $expected - $seated), 'expected' => $expected]);
+    }
+
     // 已報到但尚未分配座位的賓客（座位安排頁的到場通知用）；
     // 扣掉已經指定去主桌的人數，如果整組人都被指定到主桌了就不會出現在這裡
     if (isset($_GET['need_seat'])) {

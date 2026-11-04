@@ -68,6 +68,14 @@ require_once __DIR__ . '/../includes/layout.php';
     <div class="pending-hint">請點下方要加入的桌位</div>
   </div>
 
+  <!-- G18：座位安排統計（人數只算已確認出席；未安排＝預計出席－已安排） -->
+  <div class="stats-row seat-stats">
+    <div class="stat-card"><div class="stat-label">總桌數</div><div class="stat-value" id="st-tables">—</div><div class="stat-sub">桌</div></div>
+    <div class="stat-card"><div class="stat-label">已安排</div><div class="stat-value" id="st-seated" style="color:#3B6D11">—</div><div class="stat-sub">人</div></div>
+    <div class="stat-card"><div class="stat-label">未安排</div><div class="stat-value" id="st-unseated" style="color:#854F0B">—</div><div class="stat-sub">人</div></div>
+  </div>
+  <style>.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:768px){.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seat-stats .stat-card{padding:12px 8px;min-width:0}}</style>
+
   <div id="head-table-slot"></div>
   <div id="table-list" class="table-list"></div>
 </div>
@@ -315,10 +323,25 @@ function cancelPendingAssign() {
 }
 
 async function loadSeats() {
+  loadSeatStats();
   const res  = await fetch('/wedding/api/seats.php');
   const data = await res.json();
   if (!data.ok) return;
   renderTableList(data.data);
+}
+
+// G18：統計卡跟著桌位列表一起更新（安排、移除、指定主桌、新增／刪除桌位後都會重新載入）
+let seatStatsSeq = 0;
+async function loadSeatStats() {
+  const seq = ++seatStatsSeq;
+  try {
+    const res = await fetch('/wedding/api/seats.php?summary=1');
+    const d = await res.json();
+    if (seq !== seatStatsSeq || !d.ok) return;
+    document.getElementById('st-tables').textContent = d.data.tables;
+    document.getElementById('st-seated').textContent = d.data.seated;
+    document.getElementById('st-unseated').textContent = d.data.unseated;
+  } catch (e) {}
 }
 
 let lastTablesData   = [];
