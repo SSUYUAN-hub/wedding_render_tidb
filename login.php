@@ -83,46 +83,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (empty($_SESSION['login_csrf'])) {
     $_SESSION['login_csrf'] = bin2hex(random_bytes(32));
 }
+
+// G17（2026-11-04）：頁首顯示新人名字，讀法同 checkin_lookup.php（只讀）
+require_once __DIR__ . '/includes/wedding_info.php';
+$w = getDB()->prepare("SELECT title, groom, bride FROM weddings WHERE id = ?");
+$w->execute([1]);
+$w = $w->fetch() ?: [];
+$groom = htmlspecialchars($w['groom'] ?? '新郎', ENT_QUOTES, 'UTF-8');
+$bride = htmlspecialchars($w['bride'] ?? '新娘', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>登入 · 婚禮管理系統</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
-<link rel="stylesheet" href="/wedding/assets/css/main.css">
+<title>登入｜<?= htmlspecialchars(wedding_site_title($w), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* G17：比照 checkin_lookup.php 的頁面風格 */
+:root{--paper:#f8f4ec;--white:#fffdf9;--ink:#3d362e;--soft:#74695c;--gold:#9c7f52;--line:#e5d9c5;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{min-height:100vh;min-height:100dvh;background:var(--paper);color:var(--ink);padding:42px 22px 32px;font-family:"Noto Sans TC",-apple-system,BlinkMacSystemFont,"Microsoft JhengHei",sans-serif;position:relative;}
+.floral{position:absolute;top:18px;left:0;width:108px;opacity:.65;pointer-events:none;mix-blend-mode:multiply;}
+.box{width:100%;max-width:410px;margin:auto;position:relative;}
+.header{text-align:center;margin-bottom:28px;}
+.eyebrow{font-family:"Cormorant Garamond",serif;font-size:12px;letter-spacing:.25em;color:var(--gold);margin-bottom:15px;}
+.names{font-family:"Noto Serif TC",serif;font-size:24px;font-weight:500;letter-spacing:.04em;line-height:1.5;overflow-wrap:anywhere;}
+.names span{font-family:"Cormorant Garamond",serif;font-style:italic;color:var(--gold);margin:0 7px;}
+.header-line{width:38px;height:1px;background:var(--gold);margin:18px auto;}
+.sub{font-family:"Cormorant Garamond",serif;font-size:20px;color:var(--gold);font-style:italic;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:30px 28px;box-shadow:0 12px 34px rgba(77,65,50,.06);}
+.title{font-family:"Noto Serif TC",serif;text-align:center;font-size:22px;font-weight:500;letter-spacing:.03em;line-height:1.6;margin-bottom:8px;}
+.welcome{text-align:center;font-size:13px;color:var(--soft);line-height:1.8;margin-bottom:26px;}
+.err{font-size:14px;color:#a33d35;line-height:1.8;text-align:center;margin:-8px 0 18px;overflow-wrap:anywhere;}
+.g{margin-bottom:20px;}
+.g label{display:block;font-size:14px;margin-bottom:8px;}
+.g input{width:100%;min-width:0;background:#fbf8f2;border:1px solid #d9c6a5;border-radius:9px;padding:14px;font-family:inherit;font-size:16px;color:var(--ink);min-height:52px;}
+.g input::placeholder{color:#877a69;font-size:14px;}
+.g input:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+.btn{display:block;width:100%;border:1px solid var(--gold);border-radius:999px;background:var(--gold);color:#fff;font:500 15px "Noto Sans TC",sans-serif;letter-spacing:.08em;padding:13px 18px;min-height:48px;cursor:pointer;}
+.links{display:flex;justify-content:center;gap:12px;margin-top:14px;}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px;color:var(--gold);font-size:14px;text-decoration:underline;text-underline-offset:5px;}
+.links a:hover{color:var(--ink);}
+.home-nav{display:flex;justify-content:center;margin-top:6px;}
+.back-home{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;color:var(--gold);font-size:13px;letter-spacing:.06em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px;}
+.back-home:hover{color:var(--ink);}
+@media(max-width:380px){body{padding:34px 16px 28px;}.panel{padding:26px 20px;}.names{font-size:22px;}.title{font-size:20px;}.floral{width:80px;}}
+</style>
 </head>
 <body>
-<div class="login-wrap">
-  <div class="login-box">
-    <h1>💍 婚禮管理系統</h1>
-    <p>請登入您的帳號以繼續</p>
-
+<img class="floral" src="/wedding/assets/images/floral-left.png" alt="">
+<div class="box">
+  <header class="header">
+    <p class="eyebrow">WEDDING MANAGEMENT</p>
+    <p class="names"><?= $groom ?><span>&amp;</span><?= $bride ?></p>
+    <div class="header-line"></div>
+    <p class="sub">Better Together</p>
+  </header>
+  <form class="panel" method="POST">
+    <h1 class="title">婚禮管理系統</h1>
+    <p class="welcome">請登入您的帳號以繼續</p>
     <?php if ($error): ?>
-      <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>
+      <p class="err" role="alert"><?= htmlspecialchars($error) ?></p>
     <?php endif; ?>
-
-    <form method="POST">
-      <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['login_csrf']) ?>">
-      <div class="form-group">
-        <label>帳號</label>
-        <input type="text" name="account" value="<?= htmlspecialchars($_POST['account'] ?? '') ?>" placeholder="請輸入登入帳號" autofocus required>
-      </div>
-      <div class="form-group">
-        <label>密碼</label>
-        <input type="password" name="password" placeholder="請輸入密碼" required>
-      </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:10px">
-        <i class="ti ti-login"></i> 登入
-      </button>
-    </form>
-
-    <p style="margin-top:16px;font-size:12px;color:#8A7D6A;text-align:center;display:flex;gap:8px;justify-content:center">
-      <button class="btn" onclick="location.href='edit.php'">修改密碼</button>
-      <button class="btn" onclick="location.href='register.php'">建立帳號</button>
-    </p>
-  </div>
+    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['login_csrf']) ?>">
+    <div class="g">
+      <label for="l-account">帳號</label>
+      <input type="text" id="l-account" name="account" value="<?= htmlspecialchars($_POST['account'] ?? '') ?>" placeholder="請輸入登入帳號" autofocus required>
+    </div>
+    <div class="g">
+      <label for="l-password">密碼</label>
+      <input type="password" id="l-password" name="password" placeholder="請輸入密碼" required>
+    </div>
+    <button type="submit" class="btn">登入</button>
+    <div class="links">
+      <a href="/wedding/edit.php">修改密碼</a>
+      <a href="/wedding/register.php">建立帳號</a>
+    </div>
+  </form>
+  <nav class="home-nav" aria-label="婚禮首頁"><a class="back-home" href="/wedding/index.php">返回婚禮首頁</a></nav>
 </div>
 </body>
 </html>
