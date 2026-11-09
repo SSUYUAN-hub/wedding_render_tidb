@@ -366,9 +366,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $headSum->execute([$wid]);
                 $occupied = 2 + (int)$headSum->fetchColumn();
             } else {
-                $occ = $db->prepare("SELECT COALESCE(SUM(headcount - head_table_count),0) FROM guests WHERE wedding_id=? AND table_id=?");
-                $occ->execute([$wid, $tid]);
-                $occupied = (int)$occ->fetchColumn();
+                // G20（2026-11-09）：與畫面、排座位相同，套用嬰兒座椅專用位調整（G5 當時漏改這裡）
+                $load = seats_table_load($db, $wid, $tid);
+                $occupied = max(0, $load['filled'] + babySeatPenalty($load['baby']));
             }
 
             if ($capacity < $occupied) {
