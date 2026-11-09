@@ -14,6 +14,7 @@ require_once __DIR__ . '/../includes/layout.php';
 <div class="topbar">
   <h2>座位安排</h2>
   <div class="topbar-actions">
+    <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print.php', '_blank')"><i class="ti ti-printer"></i> 輸出總表</button>
     <?php if (isAdmin()): ?>
     <button class="select-toggle" id="table-select-toggle-btn" onclick="toggleTableSelectMode()"><i class="ti ti-checklist"></i> 多選</button>
     <button class="btn btn-primary" onclick="openAddTableModal()"><i class="ti ti-plus"></i> 新增桌位</button>
