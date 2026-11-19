@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requirePermission('checkin');
 $pageTitle = '現場報到';
-$pageStyles = ['admin-lists.css'];
+$pageStyles = ['admin-lists.css','cakes.css'];
 $db  = getDB();
 $wid = currentWeddingId();
 
@@ -33,7 +33,7 @@ require_once __DIR__ . '/../includes/layout.php';
   <!-- 報到記錄 -->
   <div class="card admin-list-card">
     <table class="admin-list-table">
-      <thead><tr><th class="ci-name">賓客／報到時間</th><th class="ci-table">桌次</th><th class="ci-actions">操作</th></tr></thead>
+      <thead><tr><th class="ci-name">賓客／報到時間</th><th class="ci-table">桌次</th><th class="ci-cakes">實領</th><th class="ci-actions">操作</th></tr></thead>
       <tbody id="ci-log"></tbody>
     </table>
   </div>
@@ -63,6 +63,7 @@ require_once __DIR__ . '/../includes/layout.php';
       <div id="scan-detail" style="font-size:13px;color:#74695C;line-height:1.9"></div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-primary" id="scan-checkin-btn" onclick="doScanCheckin()">確認報到</button>
+        <button type="button" class="btn" id="cake-scan-only" onclick="CakeUI.onlyScanCheckin()">僅報到</button>
         <button class="btn" onclick="resetScan()">重新掃描</button>
       </div>
     </div>
@@ -84,6 +85,7 @@ require_once __DIR__ . '/../includes/layout.php';
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
 const CAN_SEATS = <?= json_encode(hasPermission('seats')) ?>;
+const CAKE_CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
 
 async function api(body) {
   const res = await fetch('/wedding/api/checkin.php', {
@@ -222,18 +224,21 @@ async function onScanSuccess(decodedText) {
     來自：${esc(g.relation || '—')}<br>
     活動類型：${scanEventLabel}<br>
     桌次：${esc(g.table_name || '待分配')}<br>
+    ${CakeUI.scanBox(g)}
     出席人數：${g.headcount || 1} 人<br>
     餐點：${scanMealLabel}<br>
     嬰兒座椅：${g.baby_seat == '1' ? (g.baby_seat_count || 1) + ' 張' : '不需要'}<br>
     紙本喜帖：${g.mail_invite == '1' ? '需要寄送' : '不需要'}<br>
     備註：${esc(g.note || '—')}
   `;
-  document.getElementById('scan-checkin-btn').textContent = g.checked_in == '1' ? '已報到' : '確認報到';
-  document.getElementById('scan-checkin-btn').disabled = g.checked_in == '1';
+  document.getElementById('scan-checkin-btn').textContent = g.checked_in == '1' ? '儲存領取數量' : '報到並登記領取';
+  document.getElementById('scan-checkin-btn').disabled = g.received_boxes !== null && !CAKE_CAN_EDIT;
+  document.getElementById('cake-scan-only').hidden = g.checked_in == '1';
   document.getElementById('scan-result').style.display = 'block';
 }
 
 async function doScanCheckin() {
+  if (window.CakeUI) return CakeUI.submitScan();
   if (!scanGuestId) return;
   const r = await api({action:'checkin', id: scanGuestId});
   if (r.ok || r.already) {   // 2026-10-19：已報到時按鈕同樣顯示「已報到」並更新畫面
@@ -258,6 +263,8 @@ function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 
 </script>
 <dialog id="admin-list-dialog" class="admin-list-dialog" aria-labelledby="admin-dialog-title"><h3 id="admin-dialog-title" tabindex="-1" autofocus></h3><div id="admin-dialog-body"></div><div id="admin-dialog-actions" class="admin-dialog-actions"></div></dialog>
+<script src="/wedding/assets/js/cakes.js?v=<?= filemtime(__DIR__ . '/../assets/js/cakes.js') ?>"></script>
 <script src="/wedding/assets/js/admin-lists.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin-lists.js') ?>"></script>
+<script>CakeUI.initCheckin();</script>
 </div></div>
 </body></html>

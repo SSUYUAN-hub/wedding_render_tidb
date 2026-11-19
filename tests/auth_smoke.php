@@ -93,7 +93,7 @@ final class Client {
         $g = $this->req('GET', LOGIN);
         if (!preg_match('/name="csrf" value="([0-9a-f]{64})"/', $g['body'], $m)) return false;
         $r = $this->req('POST', LOGIN, ['account' => $acc, 'password' => $pw, 'csrf' => $m[1]]);
-        $homes = ['guests', 'rsvp', 'seats', 'checkin', 'gift', 'budget', 'wedding', 'account'];
+        $homes = ['guests', 'rsvp', 'seats', 'checkin', 'gift', 'cakes', 'budget', 'wedding', 'account'];
         return $r['status'] === 302 && in_array($r['loc'], array_map(fn($h) => "/wedding/pages/$h.php", $homes), true);
     }
 

@@ -152,6 +152,7 @@ function currentPermissions(): array {
 }
 
 function hasPermission(string $module): bool {
+    if ($module === 'cakes' && isAdmin()) return true;
     $perms = currentPermissions();
     return !empty($perms[$module]);
 }
@@ -201,6 +202,7 @@ function wedding_home_url(): ?string {
         ['seats',   '/wedding/pages/seats.php'],
         ['checkin', '/wedding/pages/checkin.php'],
         ['gift',    '/wedding/pages/gift.php'],
+        ['cakes',   '/wedding/pages/cakes.php'],
         ['budget',  '/wedding/pages/budget.php'],
         ['wedding', '/wedding/pages/wedding.php'],
         ['account', '/wedding/pages/account.php'],

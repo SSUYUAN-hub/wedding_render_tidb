@@ -4,7 +4,7 @@ requireLogin();
 requireAdminApi();
 $db = getDB();
 
-const MODULES = ['guests', 'rsvp', 'seats', 'checkin', 'gift', 'budget', 'account', 'edit'];
+const MODULES = ['guests', 'rsvp', 'seats', 'checkin', 'gift', 'cakes', 'budget', 'account', 'edit'];
 
 // GET：查詢所有組別
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {

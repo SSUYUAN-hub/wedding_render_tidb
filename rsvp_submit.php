@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/rsvp_ticket.php';
 require_once __DIR__ . '/includes/rsvp_gate.php';
 require_once __DIR__ . '/includes/rate_limit.php';
 require_once __DIR__ . '/includes/guest_log.php';
+require_once __DIR__ . '/includes/cakes.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -165,7 +166,9 @@ $write = function () use ($db, $wid, $name, $phone, $event_type, $meal, $meat, $
         $mail_address,
         $note,
     ]);
-    guest_log($db, $wid, (int)$db->lastInsertId(), $name, 'form', null, 'reply',
+    $newGuestId = (int)$db->lastInsertId();
+    cake_default_for_new_guest($db, $wid, $newGuestId);
+    guest_log($db, $wid, $newGuestId, $name, 'form', null, 'reply',
         ['path' => 'new', 'changes' => guest_log_diff([], $newVals + ['not_in_list' => 1])]);
 
     return ['ok' => true, 'checkin_token' => $checkin_token];

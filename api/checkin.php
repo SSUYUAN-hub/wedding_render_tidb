@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_lists.php';
 require_once __DIR__ . '/../includes/webpush.php';
+require_once __DIR__ . '/../includes/cakes.php';
 requireLogin();
 requirePermissionApi('checkin');
 $db  = getDB();
@@ -13,8 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (isset($_GET['list'])) {
         $options=admin_list_options($db); $filter=admin_list_input($options,false);
         $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.checked_in,g.checked_in_at,
-            t.name AS table_name, leaf.types AS leaf_types,leaf.main_id AS leaf_main,top.types AS top_types
+            t.name AS table_name, ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version, leaf.types AS leaf_types,leaf.main_id AS leaf_main,top.types AS top_types
             FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id AND t.wedding_id=g.wedding_id
+            LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
             LEFT JOIN whos leaf ON leaf.id=g.relation_type_id LEFT JOIN whos top ON top.id=leaf.main_id
             WHERE g.wedding_id=? ORDER BY g.checked_in_at DESC,g.id DESC");
         $st->execute([$wid]); $rows=[];
@@ -28,8 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     }
     // 報到記錄
     if (isset($_GET['log'])) {
-        $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+        $stmt = $db->prepare("SELECT g.*, t.name AS table_name,ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version
             FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+            LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
             WHERE g.wedding_id=? AND g.checked_in=1
             ORDER BY g.checked_in_at DESC");
         $stmt->execute([$wid]);
@@ -45,8 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // 用個人 QR code 的 token 查詢
     if (isset($_GET['token'])) {
         $token = trim($_GET['token']);
-        $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+        $stmt = $db->prepare("SELECT g.*, t.name AS table_name,ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version
             FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+            LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
             WHERE g.wedding_id=? AND g.checkin_token=? LIMIT 1");
         $stmt->execute([$wid, $token]);
         $guest = $stmt->fetch();
@@ -56,8 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     // 搜尋
     $q = '%'.trim($_GET['q'] ?? '').'%';
-    $stmt = $db->prepare("SELECT g.*, t.name AS table_name
+    $stmt = $db->prepare("SELECT g.*, t.name AS table_name,ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version
         FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id
+            LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
         WHERE g.wedding_id=? AND (g.name LIKE ? OR g.rsvp_name LIKE ?)
         ORDER BY g.name LIMIT 10");   // N2（2026-10-21）：也搜表單填寫的姓名
     $stmt->execute([$wid, $q, $q]);
@@ -70,6 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $body['action'] ?? '';
     $id     = (int)($body['id'] ?? 0);
     if (!$id) jsonErr('缺少 ID');
+    if (in_array($action, ['cake_checkin','cake_receive'], true)) {
+        try {
+            $result = cake_write($db, $wid, $body, $action === 'cake_checkin' ? 'receive_checkin' : 'receive');
+            if ($result['notify'] !== null) wp_notify_seat_needed($db, $result['notify']);
+            unset($result['notify']); jsonOk($result);
+        } catch (CakeError $e) { if ($e->status === 401) wedding_reject_login(); jsonErr($e->getMessage(), $e->status); }
+    }
 
     if ($action === 'checkin') {
         // 2026-10-19（D3-F2）：只有「尚未報到」才成立；重複或同時掃碼不覆蓋報到時間、不重複提醒

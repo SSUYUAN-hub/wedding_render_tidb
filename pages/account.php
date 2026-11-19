@@ -178,6 +178,7 @@ const MODULES = [
   { key: 'seats',   label: '座位安排' },
   { key: 'checkin', label: '現場報到' },
   { key: 'gift',    label: '禮金登記' },
+  { key: 'cakes',   label: '喜餅管理' },
   { key: 'budget',  label: '預算追蹤' },
   { key: 'account', label: '帳號管理' }
 ];
@@ -460,7 +461,7 @@ function renderPermTable(){
   const body = '<tbody>' + groups.map(function(g){
     const cells = MODULES.map(function(m){
       const lockedCell = g.is_locked == 1 || (m.key === 'account' && g.is_locked != 1);
-      const checked = g.permissions[m.key] ? 'checked' : '';
+      const checked = (g.permissions[m.key] || (g.is_locked == 1 && m.key === 'cakes')) ? 'checked' : '';
       const disabledAttr = lockedCell ? 'disabled' : '';
       return '<td><input type="checkbox" class="perm-check" ' + checked + ' ' + disabledAttr +
         ' onchange="togglePerm(' + g.id + ',\'' + m.key + '\',this)"></td>';

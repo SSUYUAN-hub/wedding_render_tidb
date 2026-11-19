@@ -74,6 +74,7 @@ function closeSidebar(){
       ['seats',   'ti-layout-grid', '座位安排',  '/wedding/pages/seats.php'],
       ['checkin', 'ti-scan',        '現場報到',  '/wedding/pages/checkin.php'],
       ['gift',    'ti-gift',        '禮金登記',  '/wedding/pages/gift.php'],
+      ['cakes',   'ti-package',     '喜餅管理',  '/wedding/pages/cakes.php'],
       ['budget',  'ti-chart-pie',   '預算追蹤',  '/wedding/pages/budget.php'],
       ['wedding', 'ti-heart',       '婚禮資料',  '/wedding/pages/wedding.php'],
       ['account', 'ti-users-group', '帳號管理',  '/wedding/pages/account.php'],

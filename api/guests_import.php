@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/cakes.php';
 requireLogin();
 requirePermissionApi('guests');
 $db  = getDB();
@@ -84,6 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $inserted = 0;
         $applied  = 0;
+        $db->beginTransaction();
+        try {
         foreach ($rows as $r) {
             $relTypeId = (int)($r['relation_type_id'] ?? 0) ?: null;
             $relText   = $relTypeId && isset($labelMap[$relTypeId]) ? $labelMap[$relTypeId] : '';
@@ -102,7 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $note      = trim($r['note'] ?? '');
             $checkinToken = bin2hex(random_bytes(10));
             $ins->execute([$wid, $checkinToken, $name, $phone, $headcount, $note, $relText, $relTypeId]);
+            cake_default_for_new_guest($db, $wid, (int)$db->lastInsertId(), currentUser());
             $inserted++;
+        }
+        $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
         }
         jsonOk(['inserted' => $inserted, 'applied' => $applied]);
     }

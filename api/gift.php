@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/cakes.php';
 require_once __DIR__ . '/../includes/admin_lists.php';
 requireLogin();
 requirePermissionApi('gift');
@@ -193,6 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                      VALUES (?,?,?,?,?,'pending',1,?,1)");
                 $ins->execute([$wid, bin2hex(random_bytes(10)), $name, '', $relation, '由禮金登記新增']);
                 $gid = (int)$db->lastInsertId();
+                cake_default_for_new_guest($db, $wid, $gid, currentUser());
             }
             $stmt = $db->prepare("INSERT INTO gift_records (wedding_id, guest_id, guest_name, relation, amount, method, note) VALUES (?,?,?,?,?,?,?)");
             $stmt->execute([$wid, $gid, $name, $relation, $amt, $method, $note]);
@@ -298,6 +300,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                      VALUES (?,?,?,?,?,'pending',1,?,1)");
                 $ins->execute([$wid, bin2hex(random_bytes(10)), $name, '', $relation, '由禮金登記新增']);
                 $gid = (int)$db->lastInsertId();
+                cake_default_for_new_guest($db, $wid, $gid, currentUser());
             }
             $db->prepare('UPDATE gift_records SET guest_id=?, guest_name=?, relation=?, amount=?, method=?, note=? WHERE id=? AND wedding_id=?')
                ->execute([$gid ?: null, $name, $relation, $amount, $method, $note, $id, $wid]);

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/cakes.php';
 require_once __DIR__ . '/../includes/guest_log.php';
 requireLogin();
 requirePermissionApi('guests');
@@ -402,6 +403,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $relationTypeId = !empty($body['relation_type_id']) ? (int)$body['relation_type_id'] : null;
         $relationText   = buildRelationText($db, $relationTypeId);
 
+        $db->beginTransaction();
+        try {
         $stmt = $db->prepare("INSERT INTO guests
             (wedding_id, checkin_token, name, table_id, relation, relation_type_id, rsvp_status, phone, note, headcount, event_type, meal_pref, meat_count, veg_count, baby_seat, baby_seat_count, mail_invite, mail_recipient, mail_address)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
@@ -416,7 +419,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $headcount, $eventType, $meal, $meatCount, $vegCount,
             $babySeat, $babySeatCount, $mailInvite, $mailRecipient, $mailAddress,
         ]);
-        jsonOk(['id' => $db->lastInsertId()]);
+        $newId = (int)$db->lastInsertId();
+        cake_default_for_new_guest($db, $wid, $newId, currentUser());
+        $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+        jsonOk(['id' => $newId]);
     }
 
     if ($action === 'update') {
