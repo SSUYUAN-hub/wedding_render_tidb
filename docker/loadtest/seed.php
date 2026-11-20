@@ -17,7 +17,7 @@ if (!is_string($pass) || strlen($pass) < 16) {
 
 $db = getDB();
 $db->exec('SET FOREIGN_KEY_CHECKS=0');
-foreach (['cake_logs','cake_allocations','cake_settings'] as $cakeTable) $db->exec("DELETE FROM $cakeTable");
+foreach (['cake_logs','cake_allocations','cake_settings','cake_relation_defaults'] as $cakeTable) $db->exec("DELETE FROM $cakeTable");
 foreach (['gift_records', 'guest_logs', 'guests', 'tables_setup', 'budget_items', 'push_subscriptions', 'weddings', 'users', '`groups`', 'whos'] as $t) {
     $db->exec("DELETE FROM $t");
     $db->exec("ALTER TABLE $t AUTO_INCREMENT = 1");

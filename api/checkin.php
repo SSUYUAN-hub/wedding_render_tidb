@@ -83,39 +83,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (CakeError $e) { if ($e->status === 401) wedding_reject_login(); jsonErr($e->getMessage(), $e->status); }
     }
 
+    // G22R2：報到即領取喜餅。單純報到（不登記喜餅）停用，避免出現「已報到但未登記領取」
     if ($action === 'checkin') {
-        // 2026-10-19（D3-F2）：只有「尚未報到」才成立；重複或同時掃碼不覆蓋報到時間、不重複提醒
-        $stmt = $db->prepare("UPDATE guests SET checked_in=1, checked_in_at=NOW() WHERE id=? AND wedding_id=? AND checked_in=0");
-        $stmt->execute([$id, $wid]);
-        if ($stmt->rowCount() !== 1) {
-            $c = $db->prepare("SELECT checked_in FROM guests WHERE id=? AND wedding_id=?");
-            $c->execute([$id, $wid]);
-            $cur = $c->fetch();
-            if (!$cur) jsonErr('查無此賓客資料');
-            if ((int)$cur['checked_in'] === 1) {
-                http_response_code(409);
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['ok' => false, 'already' => true, 'error' => '此賓客已完成報到'], JSON_UNESCAPED_UNICODE);
-                exit;
-            }
-            jsonErr('系統忙碌，請稍後再試');
-        }
-
-        // 如果這位賓客報到時還沒分配座位，通知有座位安排權限、且開啟過提醒的人；
-        // 要扣掉已經指定去主桌的人數，如果整組人都在主桌了就不算「還沒分配座位」
-        $g = $db->prepare("SELECT name, table_id, headcount, head_table_count FROM guests WHERE id=? AND wedding_id=?");
-        $g->execute([$id, $wid]);
-        $guest = $g->fetch();
-        if ($guest && $guest['table_id'] === null && ((int)$guest['headcount'] - (int)$guest['head_table_count']) > 0) {
-            wp_notify_seat_needed($db, $guest['name']);
-        }
-
-        jsonOk();
+        jsonErr('報到需要同時確認喜餅領取盒數，請重新整理頁面後再報到', 400);
     }
+    // G22R2：取消報到時一併清除已登記的喜餅領取（同一交易、留下修改紀錄）
     if ($action === 'undo') {
-        $stmt = $db->prepare("UPDATE guests SET checked_in=0, checked_in_at=NULL WHERE id=? AND wedding_id=?");
-        $stmt->execute([$id, $wid]);
-        jsonOk();
+        try { jsonOk(cake_write($db, $wid, $body, 'undo_checkin')); }
+        catch (CakeError $e) { if ($e->status === 401) wedding_reject_login(); jsonErr($e->getMessage(), $e->status); }
     }
     jsonErr('未知操作');
 }

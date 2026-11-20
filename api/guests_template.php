@@ -92,9 +92,9 @@ $firstTop  = $tops[0]['types'];
 $firstKids = $childrenByParent[(int)$tops[0]['id']] ?? [];
 $firstKid  = $firstKids[0]['types'] ?? '';
 
-$mainHeaders = ['姓名', '電話', '人數', '跟誰有關', '關係類別', '備註'];
+$mainHeaders = ['姓名', '電話', '人數', '跟誰有關', '關係類別', '備註', '喜餅盒數']; // G22：喜餅盒數留白＝依關係預設盒數
 $exampleRows = [
-    ['王大明', '0912345678', 2, $firstTop, $firstKid, ''],
+    ['王大明', '0912345678', 2, $firstTop, $firstKid, '', ''],
 ];
 
 $hdrCells = '';
@@ -121,7 +121,7 @@ $dvFormulaD  = "=Lists!\$A\$2:\$A\${$topRangeEnd}";
 $dvFormulaE  = '=INDIRECT(&quot;cat_&quot;&amp;SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($D2,&quot;-&quot;,&quot;_&quot;),&quot; &quot;,&quot;_&quot;),&quot;(&quot;,&quot;_&quot;),&quot;)&quot;,&quot;_&quot;))';
 
 $sheet1 = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' .
-  '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><outlinePr summaryBelow="1" summaryRight="1"/></sheetPr><dimension ref="A1:F301"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr baseColWidth="8" defaultRowHeight="15"/><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="8" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="14" customWidth="1"/><col min="6" max="6" width="24" customWidth="1"/></cols><sheetData>' . implode('', $sheet1Rows) . '</sheetData><dataValidations count="2"><dataValidation type="list" allowBlank="1" showInputMessage="0" showErrorMessage="0" showDropDown="0" sqref="D2:D301"><formula1>' . $dvFormulaD . '</formula1></dataValidation><dataValidation type="list" allowBlank="1" showInputMessage="0" showErrorMessage="0" showDropDown="0" sqref="E2:E301"><formula1>' . $dvFormulaE . '</formula1></dataValidation></dataValidations></worksheet>';
+  '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><outlinePr summaryBelow="1" summaryRight="1"/></sheetPr><dimension ref="A1:G301"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr baseColWidth="8" defaultRowHeight="15"/><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="8" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="14" customWidth="1"/><col min="6" max="6" width="24" customWidth="1"/><col min="7" max="7" width="10" customWidth="1"/></cols><sheetData>' . implode('', $sheet1Rows) . '</sheetData><dataValidations count="3"><dataValidation type="list" allowBlank="1" showInputMessage="0" showErrorMessage="0" showDropDown="0" sqref="D2:D301"><formula1>' . $dvFormulaD . '</formula1></dataValidation><dataValidation type="list" allowBlank="1" showInputMessage="0" showErrorMessage="0" showDropDown="0" sqref="E2:E301"><formula1>' . $dvFormulaE . '</formula1></dataValidation><dataValidation type="whole" operator="greaterThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="喜餅盒數" error="請填 0 以上的整數，或留白依關係預設盒數" promptTitle="喜餅盒數" prompt="留白＝依關係預設盒數；0＝不發放" sqref="G2:G301"><formula1>0</formula1></dataValidation></dataValidations></worksheet>';
 
 $definedNamesXml = '';
 foreach ($definedNames as [$name, $rng]) {

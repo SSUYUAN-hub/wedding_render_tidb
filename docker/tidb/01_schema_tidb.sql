@@ -223,3 +223,12 @@ CREATE TABLE cake_logs (
  KEY wedding_guest(wedding_id,guest_id,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 INSERT INTO cake_settings(wedding_id) SELECT id FROM weddings;
+
+-- G22: per-relation default boxes for newly created guests (whos_id 0 = unclassified).
+CREATE TABLE cake_relation_defaults (
+ wedding_id INT NOT NULL,
+ whos_id INT NOT NULL,
+ boxes INT UNSIGNED NOT NULL,
+ updated_at DATETIME NOT NULL,
+ PRIMARY KEY(wedding_id,whos_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

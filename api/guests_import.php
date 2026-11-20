@@ -25,6 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['whos_tree'])) {
     jsonOk($tree);
 }
 
+// G22：匯入預覽用，各關係新增時的預設喜餅盒數（'0'＝未分類）
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['cake_rules'])) {
+    jsonOk(['effective' => cake_rule_effective($db, $wid), 'can_edit' => cake_can_edit()]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
     $body   = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -77,6 +82,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // G22：第 7 欄「喜餅盒數」。留白＝依關係預設盒數；有填值需喜餅管理編輯權限，全部先驗證再寫入
+        $cakeByRow = [];
+        foreach ($rows as $i => $r) {
+            if ((int)($r['apply_to_id'] ?? 0)) continue;   // 套用到既有賓客不改喜餅設定
+            $raw = $r['cake_boxes'] ?? '';
+            if ($raw === null || $raw === '') continue;
+            $raw = is_int($raw) ? $raw : trim((string)$raw);
+            if ($raw === '') continue;
+            if (!cake_can_edit()) jsonErr('匯入檔有填「喜餅盒數」，需要喜餅管理的編輯權限；請把該欄留白後再匯入（會依關係預設盒數設定）', 403);
+            try { $cakeByRow[$i] = cake_number($raw); }
+            catch (CakeError $e) { jsonErr('第 ' . ($i + 1) . ' 筆「' . trim((string)($r['name'] ?? '')) . '」的喜餅盒數不是 0 以上的整數'); }
+        }
+
         $ins = $db->prepare("INSERT INTO guests
             (wedding_id, checkin_token, name, phone, headcount, note, relation, relation_type_id, rsvp_status)
             VALUES (?,?,?,?,?,?,?,?,'pending')");
@@ -87,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $applied  = 0;
         $db->beginTransaction();
         try {
-        foreach ($rows as $r) {
+        foreach ($rows as $i => $r) {
             $relTypeId = (int)($r['relation_type_id'] ?? 0) ?: null;
             $relText   = $relTypeId && isset($labelMap[$relTypeId]) ? $labelMap[$relTypeId] : '';
 
@@ -105,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $note      = trim($r['note'] ?? '');
             $checkinToken = bin2hex(random_bytes(10));
             $ins->execute([$wid, $checkinToken, $name, $phone, $headcount, $note, $relText, $relTypeId]);
-            cake_default_for_new_guest($db, $wid, (int)$db->lastInsertId(), currentUser());
+            cake_default_for_new_guest($db, $wid, (int)$db->lastInsertId(), currentUser(), $cakeByRow[$i] ?? null, 'import');
             $inserted++;
         }
         $db->commit();

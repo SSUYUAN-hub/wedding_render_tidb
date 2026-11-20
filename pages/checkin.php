@@ -63,7 +63,6 @@ require_once __DIR__ . '/../includes/layout.php';
       <div id="scan-detail" style="font-size:13px;color:#74695C;line-height:1.9"></div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-primary" id="scan-checkin-btn" onclick="doScanCheckin()">確認報到</button>
-        <button type="button" class="btn" id="cake-scan-only" onclick="CakeUI.onlyScanCheckin()">僅報到</button>
         <button class="btn" onclick="resetScan()">重新掃描</button>
       </div>
     </div>
@@ -120,14 +119,16 @@ async function searchCheckin() {
     : '<div style="padding:16px;color:#8A7D6A;font-size:13px">找不到此賓客</div>';
 }
 
+// G22R2：報到一律同時登記喜餅領取；手動報到先開喜餅確認框（預填設定盒數），確認後才報到
 async function doCheckin(id) {
+  if (window.CakeUI) return CakeUI.manualCheckin(id, () => { searchCheckin(); searchManual(); });
   const r = await api({action:'checkin', id});
   if (r.ok) { loadLog(); updateStats(); searchCheckin(); searchManual(); }
   else { alert(r.error); if (r.already) { loadLog(); updateStats(); searchCheckin(); searchManual(); } }   // 2026-10-19：已報到時一併更新畫面
 }
 
 async function undoCheckin(id) {
-  if (!confirm('取消此賓客的報到記錄？')) return;
+  if (!confirm('取消此賓客的報到記錄？已登記的喜餅領取也會一併清除，剩餘喜餅會加回。')) return;
   const r = await api({action:'undo', id});
   if (r.ok) { loadLog(); updateStats(); }
   else alert(r.error);
@@ -231,9 +232,8 @@ async function onScanSuccess(decodedText) {
     紙本喜帖：${g.mail_invite == '1' ? '需要寄送' : '不需要'}<br>
     備註：${esc(g.note || '—')}
   `;
-  document.getElementById('scan-checkin-btn').textContent = g.checked_in == '1' ? '儲存領取數量' : '報到並登記領取';
+  document.getElementById('scan-checkin-btn').textContent = g.checked_in == '1' ? '儲存領取數量' : '確認報到';
   document.getElementById('scan-checkin-btn').disabled = g.received_boxes !== null && !CAKE_CAN_EDIT;
-  document.getElementById('cake-scan-only').hidden = g.checked_in == '1';
   document.getElementById('scan-result').style.display = 'block';
 }
 

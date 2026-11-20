@@ -103,12 +103,12 @@ try {
         docker exec $dbc healthcheck.sh --connect --innodb_initialized *> $null
         if ($LASTEXITCODE -eq 0) {
             $tables = Db-Query 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()'
-            if ($tables -eq '13') { $ok = $true; break }   # 01_schema_tidb.sql 共 13 張表
+            if ($tables -eq '14') { $ok = $true; break }   # 01_schema_tidb.sql 共 14 張表（G22 加 cake_relation_defaults）
         }
         Start-Sleep -Seconds 2
     }
     if (-not $ok) {
-        Bad "隔離資料庫一直沒有就緒或結構沒有建好（目前資料表數：'$tables'，應為 13）。以下是資料庫最後幾行訊息："
+        Bad "隔離資料庫一直沒有就緒或結構沒有建好（目前資料表數：'$tables'，應為 14）。以下是資料庫最後幾行訊息："
         docker logs --tail 15 $dbc 2>&1 | ForEach-Object { "  $_" }
         exit 1
     }

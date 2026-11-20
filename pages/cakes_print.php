@@ -5,11 +5,11 @@ require_once __DIR__.'/../includes/wedding_info.php';
 requireLogin();if(!(isAdmin()||hasPermission('cakes')))denyAccess();
 $db=getDB();$wid=currentWeddingId();
 function cp_h(mixed $s):string{return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
-foreach(['q','side','state','include'] as $key)if(isset($_GET[$key])&&!is_string($_GET[$key])){http_response_code(400);exit('篩選格式不正確');}
-$q=trim($_GET['q']??'');$side=$_GET['side']??'';$state=$_GET['state']??'';$include=$_GET['include']??'all';
-$options=admin_list_options($db);if(mb_strlen($q)>100||!in_array($side,array_merge([''],array_column($options,'id')),true)||!in_array($state,['','unset','zero','positive'],true)||!in_array($include,['all','positive'],true)){http_response_code(400);exit('篩選條件不正確');}
-$rows=array_values(array_filter(cake_rows($db,$wid),static function($g)use($q,$side,$state,$include){
- return ($q===''||mb_stripos($g['name'],$q)!==false)&&($side===''||$g['_side']===$side)
+foreach(['q','side','relation','state','include'] as $key)if(isset($_GET[$key])&&!is_string($_GET[$key])){http_response_code(400);exit('篩選格式不正確');}
+$q=trim($_GET['q']??'');$side=$_GET['side']??'';$relation=$_GET['relation']??'';$state=$_GET['state']??'';$include=$_GET['include']??'all';
+$options=admin_list_options($db);if(mb_strlen($q)>100||!in_array($side,array_merge([''],array_column($options,'id')),true)||!in_array($state,['','unset','zero','positive'],true)||($relation!==''&&!in_array($relation,array_column(array_merge(...array_column($options,'children')),'id'),true))||!in_array($include,['all','positive'],true)){http_response_code(400);exit('篩選條件不正確');}
+$rows=array_values(array_filter(cake_rows($db,$wid),static function($g)use($q,$side,$relation,$state,$include){
+ return ($q===''||mb_stripos($g['name'],$q)!==false)&&($side===''||$g['_side']===$side)&&($relation===''||$g['_relation']===$relation)
   &&($state===''||($state==='unset'?!$g['archived']&&$g['planned_boxes']===null:($state==='zero'?$g['planned_boxes']===0:$g['planned_boxes']>0)))
   &&($include==='all'||$g['planned_boxes']>0||$g['received_boxes']>0);
 }));

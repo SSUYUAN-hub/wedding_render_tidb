@@ -16,3 +16,93 @@
 @media(max-width:768px){.cake-actions .cake-desktop-action{display:none}.cake-actions .cake-mobile-action{display:inline-flex}}
 
 .cake-menu-primary{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;box-sizing:border-box;font-size:16px;margin:8px 0}
+
+/* G22: relation filters, batch overwrite, receipt drawer beside the dialog, relation default rules. */
+.cake-top-actions .cake-mobile-only,.cake-toolbar .cake-mobile-only,.admin-tools-menu .cake-mobile-only{display:none}
+.cake-filterbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:0 12px 12px}
+.cake-filter-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8A7D6A;margin:0}
+.cake-filterbar select{min-width:150px;border:1px solid #D9C6A5;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;color:#3D362E;background:#fff}
+.cake-filterbar select:disabled{background:#F4F0E8;color:#A89C88}
+.cake-summary-actions{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+.cake-dialog{padding:0;width:fit-content;max-width:calc(100% - 28px);overflow:hidden}
+.cake-dialog[open]{display:flex;align-items:stretch}
+.cake-dialog-main{width:440px;max-width:100%;max-height:90dvh;overflow:auto;padding:20px;flex-shrink:0;box-sizing:border-box;background:#fffdf9;position:relative;z-index:2}
+.cake-dialog.cake-dialog-wide .cake-dialog-main{width:500px}
+.cake-drawer{width:0;max-height:90dvh;overflow:hidden;transition:width .3s ease;background:#FAF6EE;border-left:1px solid #E6DCC8;display:flex}
+.cake-drawer[hidden]{display:none}
+.cake-dialog.cake-drawer-on .cake-drawer{width:400px}
+.cake-drawer-inner{width:400px;flex-shrink:0;display:flex;flex-direction:column;max-height:90dvh;transform:translateX(-24px);opacity:.4;transition:transform .3s ease,opacity .3s ease}
+.cake-dialog.cake-drawer-on .cake-drawer-inner{transform:none;opacity:1}
+.cake-drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px;border-bottom:1px solid #E6DCC8;background:#fff}
+.cake-drawer-head strong{display:block;font-size:15px;font-weight:500}
+.cake-drawer-head small{display:block;font-size:12px;color:#8A7D6A;margin-top:3px}
+.cake-drawer-body{flex:1;overflow:auto;padding:12px}
+.cake-drawer-foot{padding:12px 16px;border-top:1px solid #E6DCC8;background:#fff;display:flex;justify-content:flex-end}
+.cake-receipt-card{background:#fff;border:1px solid #E6DCC8;border-radius:12px;padding:12px;margin-bottom:12px}
+.cake-receipt-card.is-ok{border-color:#BFD6AE}
+.cake-receipt-name strong{font-weight:500}
+.cake-receipt-name small{display:block;font-size:12px;color:#8A7D6A;margin-top:2px}
+.cake-ok{display:inline-block;margin-left:6px;font-size:11px;padding:1px 6px;border-radius:4px;background:#EEF5E8;color:#3F6A2B}
+.cake-receipt-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#F7F1E4;border-radius:8px;padding:8px 10px;margin:8px 0 2px;font-size:13px}
+.cake-receipt-grid small{display:block;font-size:12px;color:#8A7D6A}
+.cake-receipt-grid strong{font-weight:500}
+.cake-receipt-card label{display:block;font-size:13px;color:#74695C;margin:8px 0}
+.cake-receipt-card input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;border:1px solid #D9C6A5;border-radius:8px;font:inherit;font-size:16px;background:#fff}
+.cake-receipt-actions{display:flex;justify-content:flex-end}
+.cake-receipt-log{margin-top:8px;font-size:13px}
+.cake-receipt-log summary{cursor:pointer;color:#74695C}
+.cake-receipt-note{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#F2EADB;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:6px}
+.cake-receipt-note strong{font-weight:500}
+.cake-receipt-note small{display:block;color:#8A7D6A;font-size:12px}
+.cake-batch-target{background:#F2EADB;border-radius:10px;padding:10px 12px;font-size:13px}
+.cake-batch-target strong{display:block;font-weight:500}
+.cake-batch-target small{color:#8A7D6A}
+.admin-list-dialog label.cake-radio{display:flex;gap:10px;align-items:flex-start;border:1px solid #E6DCC8;border-radius:10px;padding:10px 12px;margin:8px 0;cursor:pointer;color:#3D362E}
+.admin-list-dialog label.cake-radio.is-on{border-color:#9C7F52;background:#FAF4E7}
+.admin-list-dialog .cake-radio input{display:inline-block;width:auto;margin:3px 0 0;flex-shrink:0}
+.cake-radio strong{display:block;font-weight:500}
+.cake-radio small{display:block;color:#8A7D6A;font-size:12px;margin-top:2px}
+.cake-batch-preview{background:#F7F1E4;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+.cake-batch-preview strong{font-weight:500}
+.cake-batch-preview ul{margin:6px 0;padding-left:18px}
+.cake-batch-preview small{color:#8A7D6A}
+.cake-batch-warn{background:#FFF1E9;border:1px solid #E5BBA8;color:#A33F25;border-radius:8px;padding:10px 12px;font-size:13px;margin:8px 0;display:grid;gap:6px}
+.cake-batch-warn strong{font-weight:600}
+.cake-batch-warn-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cake-batch-warn-actions small{color:#8A7D6A}
+.cake-rule-intro{margin-bottom:10px;line-height:1.6}
+.cake-rule-table{width:100%;border-collapse:collapse;font-size:13px}
+.cake-rule-table th{text-align:left;font-weight:400;color:#8A7D6A;font-size:12px;padding:8px 6px;border-bottom:1px solid #E6DCC8}
+.cake-rule-table td{padding:6px;border-bottom:1px solid #F0E8D8;vertical-align:middle}
+.cake-rule-table tr.is-top td{background:#FAF6EE;font-weight:500}
+.cake-rule-table td.is-child{padding-left:22px}
+.admin-list-dialog .cake-rule-table input{width:80px;margin:0;padding:6px 8px;text-align:center;font-size:15px}
+.cake-rule-table td:last-child{color:#8A7D6A;font-size:12px}
+@media(max-width:960px){
+ .cake-dialog{width:440px}
+ .cake-dialog.cake-dialog-wide{width:500px}
+ .cake-dialog-main,.cake-dialog.cake-dialog-wide .cake-dialog-main{width:100%}
+ .cake-drawer{position:absolute;inset:0;width:auto;max-height:none;border-left:0;z-index:3;transform:translateX(-100%);transition:transform .3s ease}
+ .cake-dialog.cake-drawer-on .cake-drawer{width:auto;transform:none}
+ .cake-drawer-inner{width:100%;max-height:none;transform:none;opacity:1}
+}
+@media(max-width:768px){
+ .cake-top-actions .cake-desktop-only,.cake-filterbar.cake-desktop-only{display:none}
+ .cake-toolbar .cake-mobile-only,.admin-tools-menu .cake-mobile-only{display:block}
+ .cake-dialog,.cake-dialog.cake-dialog-wide{width:100%;max-width:100%}
+ .cake-dialog-main{max-height:90dvh}
+ .cake-summary-actions{width:100%}
+ .cake-summary-actions .btn{flex:1}
+}
+
+/* G22R1: plan and actual rows 4 cards each (G22R3 removed 應發放賓客); figures on one line ("x組 y盒"). */
+.cake-plan-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cake-actual-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cake-stat>strong{font-size:24px;margin-top:6px}
+.cake-stat>strong small{display:inline;font-size:13px;color:#74695C;font-weight:400;margin-left:2px}
+.cake-stat.is-negative>strong{color:#A33F25}
+@media(max-width:1100px){.cake-stat>strong{font-size:21px}.cake-stat{padding:13px}}
+@media(max-width:768px){.cake-plan-stats,.cake-actual-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cake-stat>strong{font-size:20px}.cake-stat>strong small{font-size:12px}}
+
+/* G22R2: correction note stays hidden until the entered quantity differs. */
+.cake-box label.cake-reason[hidden],.cake-receipt-card label[hidden]{display:none}

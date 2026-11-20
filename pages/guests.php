@@ -4,6 +4,8 @@ requireLogin();
 requirePermission('guests');
 $pageTitle = '賓客管理';
 $pageStyles = ['guests-ui.css'];
+$canCakeView = isAdmin() || hasPermission('cakes');            // G22：喜餅欄位只給喜餅管理權限
+$canCakeEdit = $canCakeView && hasEditPermission();
 $db = getDB();
 $wid = currentWeddingId();
 
@@ -94,6 +96,14 @@ require_once __DIR__ . '/../includes/layout.php';
         <select id="a-relation-sub" style="flex:1"></select>
       </div>
     </div>
+    <?php if ($canCakeEdit): ?>
+    <style>.guest-cake-box{border:1px dashed #C9A24A;border-radius:10px;padding:10px 12px;background:#FFFBF0}.guest-cake-hint{font-size:12px;color:#8A7D6A;margin-top:6px;line-height:1.6}.guest-cake-hint a{color:#9C7F52;margin-left:4px}.guest-cake-tag{display:inline-block;font-size:11px;border-radius:4px;padding:1px 6px;margin-right:4px;background:#F2E9D5;color:#74695C}.guest-cake-tag.is-manual{background:#FFE9C7;color:#8A5A10}</style>
+    <!-- G22：新增時同步設定喜餅盒數（依關係預設盒數帶入，可手動改；只對喜餅管理＋編輯權限顯示） -->
+    <div class="form-group guest-cake-box"><label for="a-cake">喜餅盒數</label>
+      <input type="number" id="a-cake" min="0" max="2147483647" step="1" inputmode="numeric" value="1" style="width:100px">
+      <div class="guest-cake-hint" id="a-cake-hint"></div>
+    </div>
+    <?php endif; ?>
     <div class="form-group"><label>出席人數</label><input type="number" id="a-count" min="1" max="20" value="1" style="width:100px"></div>
     <div class="form-group"><label>活動類型</label>
       <select id="a-event-type">
@@ -210,6 +220,10 @@ require_once __DIR__ . '/../includes/layout.php';
     </div>
     <div class="form-group"><label>電話</label><input type="text" id="e-phone"></div>
     <div class="form-group"><label>備註</label><input type="text" id="e-note"></div>
+    <?php if ($canCakeView): ?>
+    <div class="guest-cake-readonly" id="e-cake" style="display:none;font-size:13px;color:#5C5246;background:#F7F1E4;border-radius:8px;padding:9px 12px;margin-bottom:12px"></div>
+    <style>.guest-cake-readonly a{color:#9C7F52;margin-left:8px}</style>
+    <?php endif; ?>
     <!-- N1（2026-10-21）：只有「不在名單中」的賓客才顯示；勾選才移除標籤 -->
     <div id="e-unflag-wrap" style="display:none;background:#FBEAE3;border-radius:8px;padding:10px 12px;margin-top:4px">
       <div style="font-size:12px;color:#B23A22;margin-bottom:6px">這位賓客目前標示為「不在名單中」</div>
@@ -324,7 +338,8 @@ require_once __DIR__ . '/../includes/layout.php';
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
 const CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
-const IS_ADMIN = <?= json_encode(isAdmin()) ?>;   // N3：修改紀錄只限最高權限顯示（API 也會檢查）
+const IS_ADMIN = <?= json_encode(isAdmin()) ?>;
+const CAN_CAKE_EDIT = <?= json_encode($canCakeEdit) ?>, CAN_CAKE_VIEW = <?= json_encode($canCakeView) ?>;   // G22   // N3：修改紀錄只限最高權限顯示（API 也會檢查）
 const statusLabel = {confirmed:'已確認', pending:'待確認', declined:'婉拒'};
 const statusBadge = {confirmed:'badge-green', pending:'badge-amber', declined:'badge-red'};
 const TABLE_LIST = <?= json_encode($tableOpts) ?>; // 篩選「桌次」選單用
@@ -614,7 +629,48 @@ function openAddGuestModal() {
   document.getElementById('a-phone').value = '';
   document.getElementById('a-note').value = '';
   resetQuestionnaire('a');
+  cakeAddReset();
   openModal('modal-add');
+}
+
+// G22：新增賓客的喜餅盒數。依「關係預設盒數」帶入（關係類別＞跟誰有關＞未分類＞系統預設 1 盒），手動改過就不再自動覆蓋
+let cakeRules = null, cakeManual = false;
+async function loadCakeRules() {
+  if (!CAN_CAKE_EDIT) return;
+  try { const r = await fetch('/wedding/api/cakes.php?rules=1', {cache:'no-store'}); const d = await r.json(); if (d.ok) cakeRules = d.data.effective; } catch (e) { cakeRules = null; }
+  cakeAddHint();
+}
+function cakeAddRule() {
+  const sub = document.getElementById('a-relation-sub').value;
+  const key = sub || '0';
+  return (cakeRules && cakeRules[key]) || {boxes: 1, from: '系統預設'};
+}
+function cakeAddHint() {
+  const input = document.getElementById('a-cake'); if (!input) return;
+  const rule = cakeAddRule(), hint = document.getElementById('a-cake-hint');
+  const sub = document.getElementById('a-relation-sub').value, top = document.getElementById('a-relation-top').value;
+  if (!cakeManual) input.value = rule.boxes;
+  const note = (!sub && top) ? '（尚未選關係類別，會存成未分類）' : '';
+  hint.innerHTML = cakeManual
+    ? '<span class="guest-cake-tag is-manual">已手動修改</span> 依規則為 ' + rule.boxes + ' 盒（' + esc(rule.from) + '）。<a href="#" onclick="cakeManual=false;cakeAddHint();return false">改回規則值</a>'
+    : '<span class="guest-cake-tag">依規則帶入</span> ' + esc(rule.from) + '：' + rule.boxes + ' 盒' + note + '；0＝不發放';
+}
+function cakeAddReset() { cakeManual = false; if (CAN_CAKE_EDIT) { if (cakeRules) cakeAddHint(); else loadCakeRules(); } }
+if (CAN_CAKE_EDIT) {
+  document.getElementById('a-relation-top').addEventListener('change', cakeAddHint);
+  document.getElementById('a-relation-sub').addEventListener('change', cakeAddHint);
+  document.getElementById('a-cake').addEventListener('input', () => { cakeManual = true; cakeAddHint(); });
+}
+async function showEditCake(id) {
+  const box = document.getElementById('e-cake'); if (!box) return;
+  box.style.display = 'none'; box.innerHTML = '';
+  try {
+    const r = await fetch('/wedding/api/cakes.php?detail=' + encodeURIComponent(id), {cache:'no-store'}); const d = await r.json();
+    if (!d.ok || String(document.getElementById('e-id').value) !== String(id)) return;
+    const g = d.data.guest, q = (n, rec) => n === null ? (rec ? '未登記' : '未設定') : n + ' 盒';
+    box.innerHTML = '喜餅：設定發放 <b>' + q(g.planned_boxes) + '</b> · 實際領取 ' + q(g.received_boxes, true) + '<a href="/wedding/pages/cakes.php">到喜餅管理修改</a>';
+    box.style.display = '';
+  } catch (e) { /* 喜餅資訊只供參考，讀不到不影響編輯賓客 */ }
 }
 
 async function saveGuest() {
@@ -622,6 +678,7 @@ async function saveGuest() {
   if (!name) { alert('請輸入姓名'); return; }
   const q = collectQuestionnaire('a');
   if (!q) return;
+  if (CAN_CAKE_EDIT && !/^(0|[1-9][0-9]*)$/.test(document.getElementById('a-cake').value.trim())) { alert('喜餅盒數請輸入 0 以上的整數'); return; }
   const r = await api('/wedding/api/guests.php', {
     action:'create', name,
     table_id: document.getElementById('a-table').value || null,
@@ -630,6 +687,7 @@ async function saveGuest() {
     phone: document.getElementById('a-phone').value,
     note: document.getElementById('a-note').value,
     ...q,
+    ...(CAN_CAKE_EDIT ? { cake_boxes: document.getElementById('a-cake').value.trim() } : {}),
   });
   if (r.ok) { closeModal('modal-add'); resetQuestionnaire('a'); loadGuests(); loadStats(); }
   else alert(r.error);
@@ -652,6 +710,7 @@ function openEdit(g) {
   document.getElementById('e-unflag-wrap').style.display = g.not_in_list == 1 ? 'block' : 'none';
   document.getElementById('e-confirm-in-list').checked = false;
   refreshEditSeat();
+  if (CAN_CAKE_VIEW) showEditCake(g.id);
   openModal('modal-edit');
 }
 

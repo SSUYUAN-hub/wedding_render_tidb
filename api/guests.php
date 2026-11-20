@@ -402,6 +402,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $checkinToken = bin2hex(random_bytes(10));
         $relationTypeId = !empty($body['relation_type_id']) ? (int)$body['relation_type_id'] : null;
         $relationText   = buildRelationText($db, $relationTypeId);
+        // G22：新增時指定喜餅盒數（只接受有喜餅編輯權限者；留白或沒有權限＝依關係預設盒數）
+        $cakeBoxes = null;
+        if (isset($body['cake_boxes']) && $body['cake_boxes'] !== '' && cake_can_edit()) {
+            try { $cakeBoxes = cake_number(is_int($body['cake_boxes']) ? $body['cake_boxes'] : (string)$body['cake_boxes']); }
+            catch (CakeError $e) { jsonErr('喜餅盒數請輸入 0 以上的整數'); }
+        }
 
         $db->beginTransaction();
         try {
@@ -420,7 +426,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $babySeat, $babySeatCount, $mailInvite, $mailRecipient, $mailAddress,
         ]);
         $newId = (int)$db->lastInsertId();
-        cake_default_for_new_guest($db, $wid, $newId, currentUser());
+        cake_default_for_new_guest($db, $wid, $newId, currentUser(), $cakeBoxes);
         $db->commit();
         } catch (Throwable $e) {
             if ($db->inTransaction()) $db->rollBack();

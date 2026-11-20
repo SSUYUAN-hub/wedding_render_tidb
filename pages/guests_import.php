@@ -12,8 +12,9 @@ require_once __DIR__ . '/../includes/layout.php';
 </div>
 
 <div class="content">
+  <style>.col-cake .cake-src{font-size:11px;color:#8A7D6A}.col-cake .cake-bad{color:#B23A22;font-size:12px}</style>
   <div class="hint-box">
-    欄位：<b>姓名、電話、人數、跟誰有關、關係類別、備註</b>（電話、備註可留空，由賓客填問卷時自己補；人數留空預設為 1）。
+    欄位：<b>姓名、電話、人數、跟誰有關、關係類別、備註、喜餅盒數</b>（電話、備註可留空，由賓客填問卷時自己補；人數留空預設為 1；<b>喜餅盒數留白＝依喜餅管理的「關係預設盒數」</b>，填 0＝不發放，有填數字需要喜餅管理的編輯權限）。舊範本沒有喜餅盒數欄也能照常匯入。
     範本是 Excel 檔，欄寬已經調整過、電話欄也設定好文字格式（不會變成科學記號）；<b>填好後可以直接把 .xlsx 檔案上傳，不需要再轉存成 CSV</b>（CSV 檔也一樣能上傳）。
     上傳後「跟誰有關」「關係類別」會變成下拉選單，選項直接讀自資料庫，文字對得上就自動幫你選好，對不上的會標紅、手動選一次即可，不會有打錯字存錯分類的情況。
   </div>
@@ -45,7 +46,7 @@ require_once __DIR__ . '/../includes/layout.php';
       </div>
       <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>姓名</th><th>電話</th><th style="text-align:center">人數</th><th style="min-width:140px">跟誰有關</th><th style="min-width:140px">關係類別</th><th>備註</th></tr></thead>
+        <thead><tr><th>姓名</th><th>電話</th><th style="text-align:center">人數</th><th style="min-width:140px">跟誰有關</th><th style="min-width:140px">關係類別</th><th>備註</th><th style="text-align:center;min-width:110px">喜餅盒數</th></tr></thead>
         <tbody id="import-tbody"></tbody>
       </table>
       </div>
@@ -66,6 +67,22 @@ var importRows = []; // {name, phone, headcount, note, lv1Text, lv2Text}
 fetch('/wedding/api/guests_import.php?whos_tree=1')
   .then(r => r.json())
   .then(d => { if (d.ok) whosTree = d.data; });
+// G22：各關係新增時的預設喜餅盒數（'0'＝未分類），供預覽顯示「留白＝依規則」的實際盒數
+var cakeRules = null, cakeCanEdit = false;
+fetch('/wedding/api/guests_import.php?cake_rules=1')
+  .then(r => r.json())
+  .then(d => { if (d.ok) { cakeRules = d.data.effective; cakeCanEdit = d.data.can_edit; } });
+function cakeCellHtml(i, row, leafId) {
+  var raw = row.cakeText;
+  if (raw === '') {
+    var rule = (cakeRules && cakeRules[String(leafId || '0')]) || {boxes: 1, from: '系統預設'};
+    return '<span>' + rule.boxes + ' 盒</span><div class="cake-src">依規則：' + esc(rule.from) + '</div>';
+  }
+  if (!/^(0|[1-9][0-9]*)$/.test(raw)) return '<span class="cake-bad">「' + esc(raw) + '」不是整數</span>';
+  if (!cakeCanEdit) return '<span class="cake-bad">' + esc(raw) + ' 盒（需喜餅編輯權限，請留白）</span>';
+  return '<span>' + Number(raw) + ' 盒</span><div class="cake-src">範本指定</div>';
+}
+function cakeRowOk(row) { return row.cakeText === '' || (/^(0|[1-9][0-9]*)$/.test(row.cakeText) && cakeCanEdit); }
 
 function parseCSV(text) {
   text = text.replace(/^﻿/, '');
@@ -128,6 +145,7 @@ function applyRows(rows) {
       lv1Text: String(r[3] || '').trim(),
       lv2Text: String(r[4] || '').trim(),
       note: String(r[5] || '').trim(),
+      cakeText: String(r[6] == null ? '' : r[6]).trim(),   // G22：第 7 欄喜餅盒數，留白＝依規則
     };
   });
   if (!importRows.length) { alert('沒有可匯入的資料列'); return; }
@@ -178,6 +196,9 @@ function setDupResolution(i, mode, targetId) {
     box.querySelectorAll('.opt').forEach(function(o){ o.classList.remove('picked'); });
     box.querySelector('[data-mode="' + mode + (targetId ? '-' + targetId : '') + '"]').classList.add('picked');
   }
+  // G22：套用既有資料不改喜餅；改回新增時依喜餅盒數欄重新顯示
+  var tr = document.querySelector('#import-tbody tr[data-i="' + i + '"]'), cell = tr && tr.querySelector('.col-cake');
+  if (cell) { if (mode === 'apply') cell.innerHTML = '<span class="cake-src">套用既有資料，不改喜餅</span>'; else refreshCakeCell(tr); updateSummary(); }
 }
 
 function dupFlagHtml(i, row) {
@@ -204,7 +225,7 @@ function compareRowHtml(i, row) {
       '</label>' +
       '</div>';
   }).join('');
-  return '<tr class="compare-row"><td colspan="6"><div class="compare-box" id="cmp-' + i + '">' +
+  return '<tr class="compare-row"><td colspan="7"><div class="compare-box" id="cmp-' + i + '">' +
     '<div class="compare-grid">' + existingHtml +
     '<div class="compare-col"><h4>這次匯入的這筆（' + esc(row.name) + '）</h4>' +
     '<div class="r"><span>電話</span><span>' + esc(row.phone || '—') + '</span></div>' +
@@ -239,6 +260,7 @@ function renderPreview() {
       '<td>' + lv1SelectHtml(i, topId) + '</td>' +
       '<td>' + lv2SelectHtml(i, children, leafId) + '</td>' +
       '<td class="col-note" title="' + esc(row.note || '') + '">' + esc(row.note || '—') + '</td>' +
+      '<td class="col-cake" style="text-align:center">' + (row.dupResolution === 'apply' ? '<span class="cake-src">套用既有資料，不改喜餅</span>' : cakeCellHtml(i, row, leafId)) + '</td>' +
       '</tr>';
     return dataRow + compareRowHtml(i, row);
   }).join('');
@@ -256,15 +278,22 @@ function lv2SelectHtml(i, children, selectedId) {
   var opts = '<option value="">請選擇</option>' + children.map(function(c) {
     return '<option value="' + c.id + '"' + (String(c.id) === String(selectedId) ? ' selected' : '') + '>' + esc(c.label) + '</option>';
   }).join('');
-  return '<select class="cat-select' + (selectedId ? '' : ' need') + '" onchange="updateSummary()">' + opts + '</select>';
+  return '<select class="cat-select' + (selectedId ? '' : ' need') + '" onchange="refreshCakeCell(this.closest(\'tr\'));updateSummary()">' + opts + '</select>';
 }
 
 function onLv1Change(i, sel) {
   var top = whosTree.find(t => String(t.id) === String(sel.value));
   var td = sel.closest('tr').querySelectorAll('td')[4];
   td.innerHTML = lv2SelectHtml(i, top ? top.children : [], '');
+  refreshCakeCell(sel.closest('tr'));
   sel.className = 'cat-select' + (sel.value ? '' : ' need');
   updateSummary();
+}
+
+function refreshCakeCell(tr) {
+  var i = parseInt(tr.getAttribute('data-i')), row = importRows[i], cell = tr.querySelector('.col-cake');
+  if (!cell || row.dupResolution === 'apply') return;
+  cell.innerHTML = cakeCellHtml(i, row, tr.querySelectorAll('select')[1].value);
 }
 
 function updateSummary() {
@@ -274,6 +303,8 @@ function updateSummary() {
     var selects = tr.querySelectorAll('select');
     var allPicked = Array.prototype.every.call(selects, function(s) { return s.value; });
     selects.forEach(function(s) { s.classList.toggle('need', !s.value); });
+    var row = importRows[parseInt(tr.getAttribute('data-i'))];
+    if (row.dupResolution !== 'apply' && !cakeRowOk(row)) allPicked = false;   // G22：喜餅盒數有誤也要先修正
     if (allPicked) ok++; else need++;
   });
   document.getElementById('sum-ok').textContent = ok;
@@ -300,6 +331,7 @@ async function confirmImport() {
       headcount: row.headcount,
       note: row.note,
       relation_type_id: leafId || null,
+      cake_boxes: row.cakeText,
     };
   });
   try {
