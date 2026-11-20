@@ -27,7 +27,7 @@ function cake_stats(PDO $db, int $wid): array {
     $s = $q->fetch() ?: ['total_boxes'=>0,'version'=>0];
     $q = $db->prepare('SELECT COUNT(*) AS groups_total,COUNT(a.planned_boxes) AS groups_set,COALESCE(SUM(a.planned_boxes),0) AS planned FROM guests g LEFT JOIN cake_allocations a ON a.wedding_id=g.wedding_id AND a.guest_id=g.id WHERE g.wedding_id=?');
     $q->execute([$wid]); $n = $q->fetch();
-    $q = $db->prepare('SELECT COALESCE(SUM(received_boxes),0) AS boxes,COUNT(CASE WHEN received_boxes>0 THEN 1 END) AS groups FROM cake_allocations WHERE wedding_id=?'); $q->execute([$wid]); $rc = $q->fetch(); $received = (int)$rc['boxes'];
+    $q = $db->prepare('SELECT COALESCE(SUM(received_boxes),0) AS boxes,COUNT(CASE WHEN received_boxes>0 THEN 1 END) AS received_groups FROM cake_allocations WHERE wedding_id=?'); $q->execute([$wid]); $rc = $q->fetch(); $received = (int)$rc['boxes'];
     // G22R1: outstanding is per group (planned - received, over-receipts count 0 and never offset other groups).
     // UNSIGNED columns are cast before subtracting so MySQL/TiDB never raises an out-of-range error.
     $q = $db->prepare('SELECT COUNT(CASE WHEN COALESCE(a.planned_boxes,0)>COALESCE(a.received_boxes,0) THEN 1 END) AS un_groups,
@@ -42,7 +42,7 @@ function cake_stats(PDO $db, int $wid): array {
         'groups_set'=>(int)$n['groups_set'],'groups_unset'=>(int)$n['groups_total']-(int)$n['groups_set'],
         'planned_boxes'=>(int)$n['planned'],'expected_remaining'=>$total-(int)$n['planned'],
         'received_boxes'=>$received,'remaining_boxes'=>$total-$received,
-        'issue_groups'=>$issueGroups,'issue_boxes'=>$issueBoxes,'received_groups'=>(int)$rc['groups'],
+        'issue_groups'=>$issueGroups,'issue_boxes'=>$issueBoxes,'received_groups'=>(int)$rc['received_groups'],
         'unreceived_groups'=>(int)$o['un_groups'],'unreceived_boxes'=>(int)$o['un_boxes'],'remaining_total'=>$total-$issueBoxes];
 }
 function cake_guest(PDO $db, int $wid, int $id, bool $lock = false): array {
