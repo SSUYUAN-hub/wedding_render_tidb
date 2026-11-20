@@ -7,7 +7,7 @@ $db=getDB();$wid=currentWeddingId();
 function cp_h(mixed $s):string{return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 foreach(['q','side','relation','state','include'] as $key)if(isset($_GET[$key])&&!is_string($_GET[$key])){http_response_code(400);exit('篩選格式不正確');}
 $q=trim($_GET['q']??'');$side=$_GET['side']??'';$relation=$_GET['relation']??'';$state=$_GET['state']??'';$include=$_GET['include']??'all';
-$options=admin_list_options($db);if(mb_strlen($q)>100||!in_array($side,array_merge([''],array_column($options,'id')),true)||!in_array($state,['','unset','zero','positive'],true)||($relation!==''&&!in_array($relation,array_column(array_merge(...array_column($options,'children')),'id'),true))||!in_array($include,['all','positive'],true)){http_response_code(400);exit('篩選條件不正確');}
+$options=array_merge(admin_list_options($db),[['id'=>CAKE_EXTRA_SIDE,'label'=>'手動加入（非賓客）','children'=>[]]]);if(mb_strlen($q)>100||!in_array($side,array_merge([''],array_column($options,'id')),true)||!in_array($state,['','unset','zero','positive'],true)||($relation!==''&&!in_array($relation,array_column(array_merge(...array_column($options,'children')),'id'),true))||!in_array($include,['all','positive'],true)){http_response_code(400);exit('篩選條件不正確');}
 $rows=array_values(array_filter(cake_rows($db,$wid),static function($g)use($q,$side,$relation,$state,$include){
  return ($q===''||mb_stripos($g['name'],$q)!==false)&&($side===''||$g['_side']===$side)&&($relation===''||$g['_relation']===$relation)
   &&($state===''||($state==='unset'?!$g['archived']&&$g['planned_boxes']===null:($state==='zero'?$g['planned_boxes']===0:$g['planned_boxes']>0)))
@@ -28,5 +28,5 @@ $now=(new DateTime('now',new DateTimeZone('Asia/Taipei')))->format('Y/m/d H:i');
 <table><thead><tr><th>賓客姓名</th><th>設定發放</th><th>實際領取</th><th>喜餅備註</th><th>核對</th></tr></thead><tbody>
 <?php foreach($options as $o):$group=array_values(array_filter($rows,static fn($g)=>$g['_side']===$o['id']));if(!$group)continue;?>
 <tr class="group"><td colspan="5"><?=cp_h($o['label'])?> · 設定 <?=array_sum(array_column($group,'planned_boxes'))?> 盒／實領 <?=array_sum(array_column($group,'received_boxes'))?> 盒</td></tr>
-<?php foreach($group as $g):?><tr><td><?=cp_h($g['name'])?><?=$g['archived']?'（名單已移除）':''?></td><td><?=$g['planned_boxes']===null?'未設定':$g['planned_boxes'].' 盒'?></td><td><?=$g['received_boxes']===null?'未登記':$g['received_boxes'].' 盒'?></td><td><?=cp_h($g['cake_note'])?></td><td>□</td></tr><?php endforeach;endforeach;?>
+<?php foreach($group as $g):?><tr><td><?=cp_h($g['name'])?><?=$g['archived']?'（名單已移除）':''?><?=!empty($g['extra'])&&($g['role']??'')!==''?'（'.cp_h($g['role']).'）':''?></td><td><?=$g['planned_boxes']===null?'未設定':$g['planned_boxes'].' 盒'?></td><td><?=$g['received_boxes']===null?'未登記':$g['received_boxes'].' 盒'?></td><td><?=cp_h($g['cake_note'])?></td><td>□</td></tr><?php endforeach;endforeach;?>
 <?php if(!$rows):?><tr><td colspan="5" class="empty">沒有符合條件的名單</td></tr><?php endif;?></tbody></table><div class="print-note">紙本核對欄不會更新系統領取紀錄。</div></main><script>window.addEventListener('load',()=>{document.fonts.ready.then(()=>window.print())});</script></body></html>

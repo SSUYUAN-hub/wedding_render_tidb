@@ -102,6 +102,8 @@ tbody tr:hover td { background: #F6EFE1; }
 .modal { background: #fff; border-radius: 12px; padding: 24px; width: 400px; max-width: 90vw; max-height: 90vh; overflow-y: auto; }
 .modal h3 { font-size: 15px; font-weight: 500; margin-bottom: 16px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* G23R2（使用者 2026-11-20）：視窗按鈕靠左，主要動作（儲存／確認）在最左、取消其次；HTML 維持「次要…、主要」順序，以反向排列呈現 */
+.modal-footer { flex-direction: row-reverse; flex-wrap: wrap; }
 
 /* Progress */
 .progress { height: 4px; border-radius: 2px; background: #E6DCC8; margin-top: 6px; overflow: hidden; }

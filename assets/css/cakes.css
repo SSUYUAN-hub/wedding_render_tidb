@@ -106,3 +106,18 @@
 
 /* G22R2: correction note stays hidden until the entered quantity differs. */
 .cake-box label.cake-reason[hidden],.cake-receipt-card label[hidden]{display:none}
+
+/* G23: manually added (non-guest) recipients. */
+.cake-extra-tag{display:inline-block;margin-left:6px;font-size:11px;padding:1px 6px;border-radius:4px;background:#E8F0F7;color:#3B5B78;white-space:nowrap;vertical-align:middle}
+.cake-chips{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 6px}
+.cake-chip{border:1px solid #D9CDB4;background:#FAF6EE;color:#3D362E;border-radius:14px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}
+.admin-dialog-actions .cake-extra-delete{margin-left:auto;color:#A33F25}/* G23R2：反向排列下推到最右 */
+.admin-tools-menu .cake-mobile-only{display:none}
+@media(max-width:768px){.admin-tools-menu .cake-mobile-only{display:block}.cake-extra-tag{margin-left:4px}}
+
+/* G23R2: manual recipients register receipts from the 實際領取 column; check-in name header aligned with its cells. */
+.cake-receive-inline{white-space:nowrap}
+.admin-list-table.cake-checkin-table th.ci-name{text-align:left}
+
+/* G23R3: shift the check-in name column right so it sits closer to 桌次 (header and cells move together). */
+@media(min-width:769px){.admin-list-table.cake-checkin-table th.ci-name,.admin-list-table.cake-checkin-table td.admin-name-cell{padding-left:clamp(16px,8%,110px)}}

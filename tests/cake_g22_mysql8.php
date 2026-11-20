@@ -17,11 +17,12 @@ $db->exec("CREATE TABLE weddings(id INT PRIMARY KEY)");$db->exec("INSERT INTO we
 $db->exec("CREATE TABLE whos(id INT PRIMARY KEY,types VARCHAR(50),main_id INT NOT NULL DEFAULT 0,sort_order INT NOT NULL DEFAULT 0)");
 $db->exec("CREATE TABLE guests(id INT AUTO_INCREMENT PRIMARY KEY,wedding_id INT NOT NULL,name VARCHAR(50) NOT NULL,relation VARCHAR(30) DEFAULT NULL,relation_type_id INT DEFAULT NULL,checked_in TINYINT(1) NOT NULL DEFAULT 0,checked_in_at DATETIME DEFAULT NULL,table_id INT DEFAULT NULL,headcount INT NOT NULL DEFAULT 1,head_table_count INT NOT NULL DEFAULT 0)");
 $db->exec("CREATE TABLE tables_setup(id INT AUTO_INCREMENT PRIMARY KEY,wedding_id INT NOT NULL,name VARCHAR(50))");
-foreach(['20261119_cakes_schema.sql','20261120_cake_rules_schema.sql'] as $m){foreach(array_filter(array_map('trim',explode(";\n",preg_replace('/^--.*$/m','',file_get_contents("$SRC/docker/migrations/$m"))))) as $stmt)$db->exec($stmt);}
-echo "正式遷移檔（G21＋G22）在 MySQL 8 執行成功\n";
+foreach(['20261119_cakes_schema.sql','20261120_cake_rules_schema.sql','20261120_cake_extras_schema.sql'] as $m){foreach(array_filter(array_map('trim',explode(";\n",preg_replace('/^--.*$/m','',file_get_contents("$SRC/docker/migrations/$m"))))) as $stmt)$db->exec($stmt);}
+echo "正式遷移檔（G21＋G22＋G23）在 MySQL 8 執行成功\n";
 foreach([[1,'男方',0],[2,'女方',0],[3,'共同友人',0],[4,'新郎',1],[5,'爸爸的親友',1],[6,'主婚人-男方',1],[7,'新娘',2],[8,'媽媽的親友',2]] as $i=>[$id,$t,$m])$db->prepare('INSERT INTO whos VALUES(?,?,?,?)')->execute([$id,$t,$m,$i]);
 $P=0;$F=0;function ok($c,$n){global $P,$F;if($c){$P++;}else{$F++;echo "FAIL $n\n";}}
 function expectErr(callable $f,int $status,string $n){try{$f();ok(false,$n.'（未擋下）');}catch(CakeError $e){ok($e->status===$status,$n.' status='.$e->status.' '.$e->getMessage());}}
+function expect409(callable $f,string $n){expectErr($f,409,$n);}
 function newGuest($db,$name,$rel,$boxes=null,$src='guests'){$db->beginTransaction();$db->prepare('INSERT INTO guests(wedding_id,name,relation,relation_type_id) VALUES(1,?,?,?)')->execute([$name,mb_substr($name.'關係',0,30),$rel]);$id=(int)$db->lastInsertId();cake_default_for_new_guest($db,1,$id,['id'=>1,'name'=>'測試管理者'],$boxes,$src);$db->commit();return $id;}
 function alloc($db,$id){$q=$db->prepare('SELECT * FROM cake_allocations WHERE guest_id=?');$q->execute([$id]);$r=$q->fetch();foreach(['planned_boxes','received_boxes','version'] as $k)$r[$k]=$r[$k]===null?null:(int)$r[$k];return $r;}
 function lastLog($db,$id){$q=$db->prepare('SELECT * FROM cake_logs WHERE guest_id <=> ? ORDER BY id DESC LIMIT 1');$q->execute([$id]);return $q->fetch();}
@@ -86,6 +87,27 @@ $r=cake_write($db,1,['id'=>$e,'version'=>alloc($db,$e)['version'],'received_boxe
 ok(alloc($db,$e)['received_boxes']===2,'G22R2 報到登記');
 cake_write($db,1,['id'=>$e],'undo_checkin');ok(alloc($db,$e)['received_boxes']===null&&lastLog($db,$e)['source']==='undo'&&(int)$db->query("SELECT checked_in FROM guests WHERE id=$e")->fetchColumn()===0,'G22R2 取消報到清除');
 expectErr(fn()=>cake_write($db,1,['id'=>$e],'undo_checkin'),409,'G22R2 未報到不可取消');
+
+    // G23 手動加入（非賓客）喜餅對象
+    $XS0 = cake_stats($db, 1);
+    $r = cake_write($db, 1, ['name' => '主持人甲', 'role' => '主持人', 'planned_boxes' => '2', 'note' => ''], 'extra_add');
+    $xq = $db->prepare('SELECT id,version FROM cake_extras WHERE wedding_id=? AND name=?'); $xq->execute([1, '主持人甲']); $xr = $xq->fetch(); $xid = (int)$xr['id'];
+    $XS1 = cake_stats($db, 1);
+    ok($xid > 0 && $XS1['planned_boxes'] === $XS0['planned_boxes'] + 2 && $XS1['groups_set'] === $XS0['groups_set'] + 1 && $XS1['issue_boxes'] === $XS0['issue_boxes'] + 2 && $XS1['extra_groups'] === $XS0['extra_groups'] + 1, 'G23 手動加入計入已設定與應發放');
+    $xrow = null; foreach (cake_rows($db, 1) as $row) if ($row['id'] === -$xid) $xrow = $row;
+    ok($xrow !== null && $xrow['extra'] === true && $xrow['_side'] === 'extra' && $xrow['relation'] === '主持人', 'G23 名單以負數 id 與「手動加入」分組呈現');
+    expect409(fn() => cake_write($db, 1, ['id' => $xid, 'version' => 0, 'received_boxes' => '3'], 'extra_receive'), 'G23 登記領取版本過期被擋（409）');
+    cake_write($db, 1, ['id' => $xid, 'version' => (int)$xr['version'], 'received_boxes' => '3', 'reason' => '多拿一盒'], 'extra_receive');
+    $XS2 = cake_stats($db, 1);
+    ok($XS2['received_boxes'] === $XS0['received_boxes'] + 3 && $XS2['issue_boxes'] === $XS0['issue_boxes'] + 3 && $XS2['received_groups'] === $XS0['received_groups'] + 1, 'G23 登記領取（多領）計入實領與應發放');
+    $xq->execute([1, '主持人甲']); $xr = $xq->fetch();
+    cake_write($db, 1, ['id' => $xid, 'version' => (int)$xr['version'], 'name' => '主持人甲', 'role' => '婚禮主持人', 'planned_boxes' => '3', 'note' => '代表公司'], 'extra_edit');
+    ok(count(cake_history($db, 1, -$xid)) >= 4, 'G23 每筆異動寫入該對象的紀錄');
+    $xq->execute([1, '主持人甲']); $xr = $xq->fetch();
+    cake_write($db, 1, ['id' => $xid, 'version' => (int)$xr['version']], 'extra_delete');
+    $XS3 = cake_stats($db, 1); $sameAsBefore = true; foreach (['planned_boxes', 'groups_set', 'received_boxes', 'issue_boxes', 'unreceived_boxes', 'remaining_total', 'extra_groups'] as $k) if ($XS3[$k] !== $XS0[$k]) $sameAsBefore = false;
+    $del = array_values(array_filter(cake_history($db, 1, null, ['stock', 'extra_delete']), fn($l) => $l['action'] === 'extra_delete'));
+    ok($sameAsBefore && $del && str_contains($del[0]['reason'], '主持人甲'), 'G23 刪除後統計加回、刪除紀錄可在總數修改紀錄查到');
 
 // 喜餅頁、PDF、報到頁會呼叫的讀取函式全部跑一次（只要 MySQL 8 能解析就通過）
 $rows=cake_rows($db,1);$st=cake_stats($db,1);$rv=cake_rules_view($db,1);cake_history($db,1,null,'stock');cake_history($db,1,null,'rule');

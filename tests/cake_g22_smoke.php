@@ -115,6 +115,27 @@ try {
     $ck = (int)$db->query("SELECT checked_in FROM guests WHERE id=$c")->fetchColumn();
     ok($ck === 0 && $alloc($c)['received_boxes'] === null && $last($c)['source'] === 'undo' && cake_stats($db, $wid)['received_boxes'] === $recBefore - 1, '取消報到一併清除領取、統計加回並留紀錄');
     expect409(fn() => cake_write($db, $wid, ['id' => $c], 'undo_checkin'), '未報到者不能取消報到（409）');
+    // G23 手動加入（非賓客）喜餅對象
+    $XS0 = cake_stats($db, $wid);
+    $r = cake_write($db, $wid, ['name' => "g22t_{$run}_extra", 'role' => '主持人', 'planned_boxes' => '2', 'note' => ''], 'extra_add');
+    $xq = $db->prepare('SELECT id,version FROM cake_extras WHERE wedding_id=? AND name=?'); $xq->execute([$wid, "g22t_{$run}_extra"]); $xr = $xq->fetch(); $xid = (int)$xr['id'];
+    $XS1 = cake_stats($db, $wid);
+    ok($xid > 0 && $XS1['planned_boxes'] === $XS0['planned_boxes'] + 2 && $XS1['groups_set'] === $XS0['groups_set'] + 1 && $XS1['issue_boxes'] === $XS0['issue_boxes'] + 2 && $XS1['extra_groups'] === $XS0['extra_groups'] + 1, 'G23 手動加入計入已設定與應發放');
+    $xrow = null; foreach (cake_rows($db, $wid) as $row) if ($row['id'] === -$xid) $xrow = $row;
+    ok($xrow !== null && $xrow['extra'] === true && $xrow['_side'] === 'extra' && $xrow['relation'] === '主持人', 'G23 名單以負數 id 與「手動加入」分組呈現');
+    expect409(fn() => cake_write($db, $wid, ['id' => $xid, 'version' => 0, 'received_boxes' => '3'], 'extra_receive'), 'G23 登記領取版本過期被擋（409）');
+    cake_write($db, $wid, ['id' => $xid, 'version' => (int)$xr['version'], 'received_boxes' => '3', 'reason' => '多拿一盒'], 'extra_receive');
+    $XS2 = cake_stats($db, $wid);
+    ok($XS2['received_boxes'] === $XS0['received_boxes'] + 3 && $XS2['issue_boxes'] === $XS0['issue_boxes'] + 3 && $XS2['received_groups'] === $XS0['received_groups'] + 1, 'G23 登記領取（多領）計入實領與應發放');
+    $xq->execute([$wid, "g22t_{$run}_extra"]); $xr = $xq->fetch();
+    cake_write($db, $wid, ['id' => $xid, 'version' => (int)$xr['version'], 'name' => "g22t_{$run}_extra", 'role' => '婚禮主持人', 'planned_boxes' => '3', 'note' => '代表公司'], 'extra_edit');
+    ok(count(cake_history($db, $wid, -$xid)) >= 4, 'G23 每筆異動寫入該對象的紀錄');
+    $xq->execute([$wid, "g22t_{$run}_extra"]); $xr = $xq->fetch();
+    cake_write($db, $wid, ['id' => $xid, 'version' => (int)$xr['version']], 'extra_delete');
+    $XS3 = cake_stats($db, $wid); $sameAsBefore = true; foreach (['planned_boxes', 'groups_set', 'received_boxes', 'issue_boxes', 'unreceived_boxes', 'remaining_total', 'extra_groups'] as $k) if ($XS3[$k] !== $XS0[$k]) $sameAsBefore = false;
+    $del = array_values(array_filter(cake_history($db, $wid, null, ['stock', 'extra_delete']), fn($l) => $l['action'] === 'extra_delete'));
+    ok($sameAsBefore && $del && str_contains($del[0]['reason'], "g22t_{$run}_extra"), 'G23 刪除後統計加回、刪除紀錄可在總數修改紀錄查到');
+
 
     // G22R1 統計：製造一組多領（設定 0、實領 2），核對逐組口徑與全庫重算一致
     $db->prepare('UPDATE cake_allocations SET planned_boxes=0,received_boxes=2,version=version+1 WHERE wedding_id=? AND guest_id=?')->execute([$wid, $a]);
@@ -141,6 +162,7 @@ try {
         $db->exec("DELETE FROM guests WHERE wedding_id=$wid AND id IN ($in)");
     }
     if ($uid) $db->exec("DELETE FROM cake_logs WHERE user_id=$uid");
+    $db->prepare('DELETE FROM cake_extras WHERE wedding_id=? AND name LIKE ?')->execute([$wid, "g22t_{$run}%"]);
     $db->prepare('DELETE FROM cake_relation_defaults WHERE wedding_id=?')->execute([$wid]);
     $put = $db->prepare('INSERT INTO cake_relation_defaults(wedding_id,whos_id,boxes,updated_at) VALUES(?,?,?,?)');
     foreach ($savedRules as $r) $put->execute([$wid, $r['whos_id'], $r['boxes'], $r['updated_at']]);

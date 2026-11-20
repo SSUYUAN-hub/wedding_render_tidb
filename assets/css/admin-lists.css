@@ -31,7 +31,7 @@
 .admin-list-dialog label{display:block;font-size:13px;color:#74695c;margin:12px 0}
 .admin-list-dialog input,.admin-list-dialog select,.admin-list-dialog textarea{display:block;width:100%;max-width:100%;min-width:0;font:inherit;font-size:16px;margin-top:6px;padding:10px;border:1px solid #d9c6a5;border-radius:8px;background:#fff;color:#3d362e}
 .admin-list-dialog textarea{min-height:80px;resize:vertical}
-.admin-list-dialog .admin-dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.admin-list-dialog .admin-dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap;flex-direction:row-reverse}/* G23R2：主要動作在最左、取消其次，整列靠左 */
 .admin-menu-action{display:block;width:100%;padding:14px 3px;text-align:left;border:0;border-bottom:1px solid #e6dcc8;background:transparent;color:#3d362e;font:inherit;cursor:pointer}
 .admin-menu-action.danger{color:#b23a22}
 .admin-menu-action:disabled{opacity:.5;cursor:default}

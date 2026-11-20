@@ -37,13 +37,23 @@ function cake_stats(PDO $db, int $wid): array {
     // G22R4: 應發放總數 per group = max(planned, received), so an over-receipt raises it (27組27盒 + one extra → 27組28盒).
     // It always equals received + outstanding; removed guests count by their receipt only.
     $q = $db->prepare('SELECT COUNT(*) FROM cake_allocations a LEFT JOIN guests g ON g.id=a.guest_id AND g.wedding_id=a.wedding_id WHERE a.wedding_id=? AND ((g.id IS NOT NULL AND a.planned_boxes>=1) OR a.received_boxes>=1)');
-    $q->execute([$wid]); $issueGroups=(int)$q->fetchColumn(); $issueBoxes=$received+(int)$o['un_boxes'];
+    $q->execute([$wid]); $issueGroups=(int)$q->fetchColumn();
+    // G23: manually added (non-guest) recipients count in every figure the same way as guest groups.
+    $q = $db->prepare('SELECT COUNT(*) AS x_total,COUNT(planned_boxes) AS x_set,COALESCE(SUM(planned_boxes),0) AS x_planned,COALESCE(SUM(received_boxes),0) AS x_received,
+        COUNT(CASE WHEN received_boxes>0 THEN 1 END) AS x_received_groups,COUNT(CASE WHEN COALESCE(planned_boxes,0)>COALESCE(received_boxes,0) THEN 1 END) AS x_un_groups,
+        COALESCE(SUM(CASE WHEN COALESCE(planned_boxes,0)>COALESCE(received_boxes,0) THEN CAST(planned_boxes AS SIGNED)-CAST(COALESCE(received_boxes,0) AS SIGNED) END),0) AS x_un_boxes,
+        COUNT(CASE WHEN planned_boxes>=1 OR received_boxes>=1 THEN 1 END) AS x_issue_groups FROM cake_extras WHERE wedding_id=?');
+    $q->execute([$wid]); $x = $q->fetch();
+    $received += (int)$x['x_received']; $unGroups=(int)$o['un_groups']+(int)$x['x_un_groups']; $unBoxes=(int)$o['un_boxes']+(int)$x['x_un_boxes'];
+    $issueGroups += (int)$x['x_issue_groups']; $issueBoxes=$received+$unBoxes;
+    $set=(int)$n['groups_set']+(int)$x['x_set']; $planned=(int)$n['planned']+(int)$x['x_planned'];
     return ['total_boxes'=>$total,'stock_version'=>(int)$s['version'],
-        'groups_set'=>(int)$n['groups_set'],'groups_unset'=>(int)$n['groups_total']-(int)$n['groups_set'],
-        'planned_boxes'=>(int)$n['planned'],'expected_remaining'=>$total-(int)$n['planned'],
+        'groups_set'=>$set,'groups_unset'=>(int)$n['groups_total']-(int)$n['groups_set']+(int)$x['x_total']-(int)$x['x_set'],
+        'planned_boxes'=>$planned,'expected_remaining'=>$total-$planned,
         'received_boxes'=>$received,'remaining_boxes'=>$total-$received,
-        'issue_groups'=>$issueGroups,'issue_boxes'=>$issueBoxes,'received_groups'=>(int)$rc['received_groups'],
-        'unreceived_groups'=>(int)$o['un_groups'],'unreceived_boxes'=>(int)$o['un_boxes'],'remaining_total'=>$total-$issueBoxes];
+        'issue_groups'=>$issueGroups,'issue_boxes'=>$issueBoxes,'received_groups'=>(int)$rc['received_groups']+(int)$x['x_received_groups'],
+        'unreceived_groups'=>$unGroups,'unreceived_boxes'=>$unBoxes,'remaining_total'=>$total-$issueBoxes,
+        'extra_groups'=>(int)$x['x_total']];
 }
 function cake_guest(PDO $db, int $wid, int $id, bool $lock = false): array {
     $q = $db->prepare('SELECT * FROM guests WHERE wedding_id=? AND id=?'.($lock?' FOR UPDATE':'')); $q->execute([$wid,$id]);
@@ -70,9 +80,28 @@ function cake_rows(PDO $db, int $wid): array {
         FROM cake_allocations a LEFT JOIN guests g ON g.id=a.guest_id AND g.wedding_id=a.wedding_id
         WHERE a.wedding_id=? AND g.id IS NULL AND a.received_boxes IS NOT NULL ORDER BY a.guest_id");$q->execute([$wid]);
     foreach($q->fetchAll() as $r){$r['archived']=true;$r['_side']='unclassified';$r['_relation']='';$r['checked_in']=0;$r['checked_in_at']=null;$rows[]=cake_cast($r);}
+    foreach(cake_extra_rows($db,$wid) as $r) $rows[]=$r;
     return $rows;
 }
-function cake_history(PDO $db,int $wid,?int $gid,?string $action=null): array {
+// G23: manually added recipients (not guests). Shown with negative ids so they never collide with guest ids.
+const CAKE_EXTRA_SIDE = 'extra';
+function cake_extra_shape(array $e): array {
+    return cake_cast(['id'=>-(int)$e['id'],'name'=>$e['name'],'relation'=>$e['role']!==''?$e['role']:'手動加入','role'=>$e['role'],'relation_type_id'=>null,
+        'checked_in'=>0,'checked_in_at'=>null,'table_name'=>null,'planned_boxes'=>$e['planned_boxes'],'received_boxes'=>$e['received_boxes'],
+        'cake_note'=>$e['note'],'version'=>$e['version'],'archived'=>false,'extra'=>true,'_side'=>CAKE_EXTRA_SIDE,'_relation'=>'']);
+}
+function cake_extra_rows(PDO $db, int $wid): array {
+    $q=$db->prepare('SELECT id,name,role,planned_boxes,received_boxes,note,version FROM cake_extras WHERE wedding_id=? ORDER BY name,id');$q->execute([$wid]);
+    return array_map('cake_extra_shape',$q->fetchAll());
+}
+function cake_extra(PDO $db, int $wid, int $id, bool $lock = false): array {
+    $q=$db->prepare('SELECT * FROM cake_extras WHERE wedding_id=? AND id=?'.($lock?' FOR UPDATE':''));$q->execute([$wid,$id]);
+    $e=$q->fetch(); if(!$e) throw new CakeError('找不到這位手動加入的對象',404);
+    foreach(['id','version'] as $k)$e[$k]=(int)$e[$k]; foreach(['planned_boxes','received_boxes'] as $k)$e[$k]=$e[$k]===null?null:(int)$e[$k];
+    return $e;
+}
+function cake_history(PDO $db,int $wid,?int $gid,string|array|null $action=null): array {
+    if(is_array($action)){$out=[];foreach($action as $a)$out=array_merge($out,cake_history($db,$wid,$gid,$a));usort($out,fn($x,$y)=>(int)$y['id']<=>(int)$x['id']);return $out;}
     // G22: guest-less logs hold both stock totals and relation rules; callers pick one kind.
     $q=$db->prepare('SELECT id,guest_name,actor_name,action,old_value,new_value,reason,source,created_at FROM cake_logs WHERE wedding_id=? AND guest_id '.($gid===null?'IS NULL':'= ?').($action===null?'':' AND action=?').' ORDER BY id DESC');
     $args=$gid===null?[$wid]:[$wid,$gid]; if($action!==null)$args[]=$action;
@@ -160,7 +189,7 @@ function cake_write(PDO $db,int $wid,array $b,string $action): array {
         $u=wedding_lock_current_user($db); if(!$u) throw new CakeError('登入已失效，請重新登入',401);
         $db->prepare('INSERT IGNORE INTO cake_settings(wedding_id) VALUES(?)')->execute([$wid]);
         $q=$db->prepare('SELECT * FROM cake_settings WHERE wedding_id=? FOR UPDATE');$q->execute([$wid]);$stock=$q->fetch();
-        if(in_array($action,['stock','plan','batch','rules','receive_fix'],true)) {
+        if(in_array($action,['stock','plan','batch','rules','receive_fix','extra_add','extra_edit','extra_receive','extra_delete'],true)) {
             if(!cake_can_edit()) throw new CakeError('沒有喜餅設定的編輯權限',403);
         } elseif(!hasPermission('checkin')) throw new CakeError('沒有報到權限',403);
         if($action==='stock') {
@@ -221,6 +250,30 @@ function cake_write(PDO $db,int $wid,array $b,string $action): array {
                 $db->prepare('UPDATE guests SET checked_in=1,checked_in_at=NOW() WHERE wedding_id=? AND id=? AND checked_in=0')->execute([$wid,$id]);
                 if($g['table_id']===null&&((int)$g['headcount']-(int)$g['head_table_count'])>0)$notify=$g['name'];
             }
+        } elseif($action==='extra_add'||$action==='extra_edit') {
+            // G23: non-guest recipient (e.g. the MC). Audit rows use guest_id = -id so each one keeps its own history.
+            $name=cake_text($b['name']??'',50);if($name==='')throw new CakeError('請輸入姓名');$role=cake_text($b['role']??'',30);
+            $n=cake_number($b['planned_boxes']??null);$note=cake_text($b['note']??'');
+            if($action==='extra_add'){
+                $db->prepare('INSERT INTO cake_extras(wedding_id,name,role,planned_boxes,received_boxes,note,version,created_at,updated_at) VALUES(?,?,?,?,NULL,?,1,NOW(),NOW())')->execute([$wid,$name,$role,$n,$note]);
+                $id=(int)$db->lastInsertId();$g=['id'=>-$id,'name'=>$name];cake_audit($db,$wid,$g,$u,'plan',null,$n,'extra','手動加入'.($role!==''?'：'.$role:''));
+                if($note!=='')cake_audit($db,$wid,$g,$u,'note','',$note,'extra');$changed=1;
+            } else {
+                $id=cake_number($b['id']??null);$e=cake_extra($db,$wid,$id,true);cake_conflict($e,cake_number($b['version']??null));$g=['id'=>-$id,'name'=>$name];
+                if($e['name']!==$name||$e['role']!==$role)cake_audit($db,$wid,$g,$u,'extra_info',$e['name'].($e['role']!==''?'（'.$e['role'].'）':''),$name.($role!==''?'（'.$role.'）':''),'extra');
+                cake_audit($db,$wid,$g,$u,'plan',$e['planned_boxes'],$n,'extra');cake_audit($db,$wid,$g,$u,'note',$e['note'],$note,'extra');
+                $changed=($e['name']!==$name||$e['role']!==$role||$e['planned_boxes']!==$n||$e['note']!==$note)?1:0;
+                if($changed)$db->prepare('UPDATE cake_extras SET name=?,role=?,planned_boxes=?,note=?,version=version+1,updated_at=NOW() WHERE wedding_id=? AND id=?')->execute([$name,$role,$n,$note,$wid,$id]);
+            }
+        } elseif($action==='extra_receive') {
+            $id=cake_number($b['id']??null);$e=cake_extra($db,$wid,$id,true);$n=cake_number($b['received_boxes']??null);$reason=cake_text($b['reason']??'');$changed=0;
+            if($e['received_boxes']!==$n){cake_conflict($e,cake_number($b['version']??null));cake_audit($db,$wid,['id'=>-$id,'name'=>$e['name']],$u,'receive',$e['received_boxes'],$n,'extra',$reason);
+                $db->prepare('UPDATE cake_extras SET received_boxes=?,version=version+1,updated_at=NOW() WHERE wedding_id=? AND id=?')->execute([$n,$wid,$id]);$changed=1;}
+        } elseif($action==='extra_delete') {
+            // Deleting restores its boxes to the remaining count (user decision); the removal itself stays in the stock history.
+            $id=cake_number($b['id']??null);$e=cake_extra($db,$wid,$id,true);cake_conflict($e,cake_number($b['version']??null));
+            cake_audit($db,$wid,null,$u,'extra_delete',['name'=>$e['name'],'role'=>$e['role'],'planned'=>$e['planned_boxes'],'received'=>$e['received_boxes']],null,'extra','刪除手動加入：'.$e['name'].($e['role']!==''?'（'.$e['role'].'）':''));
+            $db->prepare('DELETE FROM cake_extras WHERE wedding_id=? AND id=?')->execute([$wid,$id]);$changed=1;
         } else throw new CakeError('未知操作');
         $db->commit(); return ['stats'=>cake_stats($db,$wid),'notify'=>$notify,'changed'=>$changed??null];
     } catch(Throwable $e) {if($db->inTransaction())$db->rollBack();throw $e;}
