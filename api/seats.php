@@ -68,8 +68,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // 已安排＝已排一般桌的人數（出席－主桌人數）＋指定主桌人數（每位不超過出席人數）；新郎新娘固定 2 位不算。
     // 預計出席＝已確認 headcount 合計（與賓客管理相同）；未安排＝預計出席－已安排（不小於 0）。
     if (isset($_GET['summary'])) {
-        $t = $db->prepare("SELECT COUNT(*) FROM tables_setup WHERE wedding_id=?");
+        // Main table already has the couple's fixed seats; normal tables count only actual guest occupancy.
+        $t = $db->prepare("SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN t.is_head_table=1 OR EXISTS (
+                SELECT 1 FROM guests g WHERE g.wedding_id=t.wedding_id AND g.table_id=t.id
+                    AND (g.headcount-g.head_table_count)>0
+            ) THEN 1 ELSE 0 END),0) AS seated_tables
+            FROM tables_setup t WHERE t.wedding_id=?");
         $t->execute([$wid]);
+        $tableStats = $t->fetch();
         $g = $db->prepare("SELECT COALESCE(SUM(headcount),0) AS expected,
                 COALESCE(SUM(LEAST(headcount, GREATEST(head_table_count,0)
                     + CASE WHEN table_id IS NOT NULL THEN GREATEST(headcount - head_table_count, 0) ELSE 0 END)),0) AS seated
@@ -77,7 +84,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $g->execute([$wid]);
         $r = $g->fetch();
         $expected = (int)$r['expected']; $seated = (int)$r['seated'];
-        jsonOk(['tables' => (int)$t->fetchColumn(), 'seated' => $seated, 'unseated' => max(0, $expected - $seated), 'expected' => $expected]);
+        jsonOk(['tables' => (int)$tableStats['total'],
+            'seated_tables' => (int)$tableStats['seated_tables'],
+            'unseated_tables' => max(0, (int)$tableStats['total'] - (int)$tableStats['seated_tables']),
+            'seated' => $seated, 'unseated' => max(0, $expected - $seated), 'expected' => $expected]);
     }
 
     // 已報到但尚未分配座位的賓客（座位安排頁的到場通知用）；

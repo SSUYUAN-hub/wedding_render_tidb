@@ -70,15 +70,22 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
 
   <!-- G18：座位安排統計（人數只算已確認出席；未安排＝預計出席－已安排） -->
-  <div class="stats-row seat-stats">
+  <div class="stats-row seat-stats" aria-label="桌數與賓客人數統計">
     <div class="stat-card"><div class="stat-label">總桌數</div><div class="stat-value" id="st-tables">—</div><div class="stat-sub">桌</div></div>
-    <div class="stat-card"><div class="stat-label">已安排</div><div class="stat-value" id="st-seated" style="color:#3B6D11">—</div><div class="stat-sub">人</div></div>
-    <div class="stat-card"><div class="stat-label">未安排</div><div class="stat-value" id="st-unseated" style="color:#854F0B">—</div><div class="stat-sub">人</div></div>
+    <div class="stat-card" title="主桌含新人固定席；一般桌已有賓客安排即計入"><div class="stat-label">已安排桌數</div><div class="stat-value" id="st-seated-tables" style="color:#3B6D11">—</div><div class="stat-sub">桌</div></div>
+    <div class="stat-card"><div class="stat-label">尚未安排桌數</div><div class="stat-value" id="st-unseated-tables" style="color:#854F0B">—</div><div class="stat-sub">桌</div></div>
+    <div class="stat-card" title="只計已確認出席賓客，不含新人固定席"><div class="stat-label">總賓客人數</div><div class="stat-value" id="st-expected">—</div><div class="stat-sub">人</div></div>
+    <div class="stat-card"><div class="stat-label">已安排人數</div><div class="stat-value" id="st-seated" style="color:#3B6D11">—</div><div class="stat-sub">人</div></div>
+    <div class="stat-card"><div class="stat-label">尚未安排人數</div><div class="stat-value" id="st-unseated" style="color:#854F0B">—</div><div class="stat-sub">人</div></div>
   </div>
   <style>.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:768px){.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seat-stats .stat-card{padding:12px 8px;min-width:0}}</style>
 
-  <div id="head-table-slot"></div>
-  <div id="table-list" class="table-list"></div>
+  <link rel="stylesheet" href="/wedding/assets/css/seating-floorplan.css?v=g24r2">
+  <div id="seating-floorplan" aria-label="現場桌次圖"></div>
+  <div id="seating-list-view" hidden>
+    <div id="head-table-slot"></div>
+    <div id="table-list" class="table-list"></div>
+  </div>
 </div>
 
 <!-- 新增桌位 Modal -->
@@ -340,6 +347,9 @@ async function loadSeatStats() {
     const d = await res.json();
     if (seq !== seatStatsSeq || !d.ok) return;
     document.getElementById('st-tables').textContent = d.data.tables;
+    document.getElementById('st-seated-tables').textContent = d.data.seated_tables;
+    document.getElementById('st-unseated-tables').textContent = d.data.unseated_tables;
+    document.getElementById('st-expected').textContent = d.data.expected;
     document.getElementById('st-seated').textContent = d.data.seated;
     document.getElementById('st-unseated').textContent = d.data.unseated;
   } catch (e) {}
@@ -415,6 +425,7 @@ function renderTableList(tables) {
     else loadTableGuests(id);
   });
   setupTableSortable();
+  window.dispatchEvent(new CustomEvent('seats:updated', {detail:tables}));
 }
 
 // 主桌固定排在最上面、獨立於一般桌次的拖曳排序清單之外（不能被拖曳、不能被刪除、不能被多選），
@@ -1206,5 +1217,6 @@ loadPendingGuest();
 initPushNotify();
 loadNeedSeatList();
 </script>
+<script src="/wedding/assets/js/seating-floorplan.js?v=g24r2"></script>
 </div></div>
 </body></html>
