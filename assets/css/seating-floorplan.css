@@ -112,3 +112,19 @@
 #seating-floorplan .sf-unlink{margin-left:auto}
 #seating-floorplan .sf-draft-status:empty{display:none}
 @media(max-width:780px){#seating-floorplan .sf-picker-search,#seating-floorplan .sf-edit-position{font-size:16px;min-height:44px}#seating-floorplan .sf-picker-card-footer button,#seating-floorplan .sf-mapping-edit button,#seating-floorplan .sf-picker-card summary{min-height:44px}}
+/* G26: badge on the card mapped to the selected venue position */
+#seating-floorplan .sf-picked-badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--sf-gold);color:#fff;font-size:11px;font-weight:400;vertical-align:middle}
+/* G26R2: toolbar — segmented view switch, joined search box, view-specific actions (uniform 38px) */
+#seating-floorplan .sf-tabs{display:inline-flex;gap:0;flex-shrink:0;height:38px;border:1px solid #D9C6A5;border-radius:999px;overflow:hidden;background:#fff}
+#seating-floorplan .sf-tabs button{height:100%;min-height:0;margin:0;padding:0 16px;border:0;border-radius:0;background:transparent;color:#5E5448;font-size:14px;cursor:pointer;white-space:nowrap}
+#seating-floorplan .sf-tabs button[aria-pressed=true]{background:var(--sf-gold);color:#fff}
+#seating-floorplan .sf-search{flex:1 1 280px;max-width:460px;min-width:0;height:38px;gap:0;align-items:center;border:1px solid #D9C6A5;border-radius:999px;background:#fff;overflow:hidden}
+#seating-floorplan .sf-search:focus-within{border-color:var(--sf-gold);box-shadow:0 0 0 3px #95734120}
+#seating-floorplan .sf-search i{padding-left:13px;color:#9C7F52;font-size:16px}
+#seating-floorplan .sf-search input{height:100%;padding:0 10px;border:0;border-radius:0;outline:0;background:transparent}
+#seating-floorplan .sf-search button{height:100%;min-height:0;min-width:0;padding:0 16px;border:0;border-left:1px solid var(--sf-line);border-radius:0;background:#F3E9D4;color:#7A6340;font-size:14px;cursor:pointer}
+#seating-floorplan .sf-tool-actions{margin-left:auto;display:flex;gap:8px}
+#seating-floorplan .sf-tool-btn{display:inline-flex;align-items:center;height:38px;padding:0 16px;border:1px solid #D9C6A5;border-radius:999px;background:#fff;color:#5E5448;font-size:14px;white-space:nowrap;cursor:pointer}
+#seating-floorplan .sf-tool-btn.active{background:var(--sf-gold);border-color:var(--sf-gold);color:#fff}
+#seating-floorplan .sf-tool-btn[hidden]{display:none}
+@media(max-width:600px){#seating-floorplan .sf-tabs{order:1}#seating-floorplan .sf-tool-actions{order:2}#seating-floorplan .sf-search{order:3;flex-basis:100%;max-width:none}#seating-floorplan .sf-search input{font-size:16px}}

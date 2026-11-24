@@ -121,3 +121,8 @@
 
 /* G23R3: shift the check-in name column right so it sits closer to 桌次 (header and cells move together). */
 @media(min-width:769px){.admin-list-table.cake-checkin-table th.ci-name,.admin-list-table.cake-checkin-table td.admin-name-cell{padding-left:clamp(16px,8%,110px)}}
+/* G27：修改紀錄分頁切換 */
+.cake-history-tabs{display:inline-flex;border:1px solid #D9C6A5;border-radius:999px;overflow:hidden;background:#fff;margin:0 0 12px;max-width:100%}
+.cake-history-tabs button{border:0;background:transparent;color:#5E5448;font:inherit;font-size:14px;padding:8px 16px;cursor:pointer;white-space:nowrap}
+.cake-history-tabs button[aria-selected=true]{background:#957341;color:#fff}
+#cake-history-list{min-height:60px}

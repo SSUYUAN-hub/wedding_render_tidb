@@ -15,8 +15,8 @@ require_once __DIR__ . '/../includes/layout.php';
   <h2>座位安排</h2>
   <div class="topbar-actions">
     <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print.php', '_blank')"><i class="ti ti-printer"></i> 輸出總表</button>
+    <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print_map.php', '_blank')"><i class="ti ti-map"></i> 輸出場地圖</button>
     <?php if (isAdmin()): ?>
-    <button class="select-toggle" id="table-select-toggle-btn" onclick="toggleTableSelectMode()"><i class="ti ti-checklist"></i> 多選</button>
     <button class="btn btn-primary" onclick="openAddTableModal()"><i class="ti ti-plus"></i> 新增桌位</button>
     <?php endif; ?>
   </div>
@@ -80,7 +80,7 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
   <style>.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:768px){.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seat-stats .stat-card{padding:12px 8px;min-width:0}}</style>
 
-  <link rel="stylesheet" href="/wedding/assets/css/seating-floorplan.css?v=g25">
+  <link rel="stylesheet" href="/wedding/assets/css/seating-floorplan.css?v=g26r2">
   <div id="seating-floorplan" aria-label="現場桌次圖"></div>
   <div id="seating-list-view" hidden>
     <div id="head-table-slot"></div>
@@ -276,6 +276,31 @@ let pendingGuestSource = null; // 'checkin'：從報到頁面待分配按鈕進�
 
 let expandedTables   = new Set();
 let tableGuestsCache = {};
+// G26：展開桌次先顯示已讀過／背景預載的名單，再向伺服器更新；以請求序號避免舊回應蓋掉新資料
+let guestReqSeq = 0;
+let tableGuestsStamp = {};
+let headGuestsCache = null;
+function applyTableGuests(id, rows, stamp) {
+  if ((tableGuestsStamp[id] || 0) > stamp) return false;
+  tableGuestsStamp[id] = stamp;
+  tableGuestsCache[id] = rows;
+  const body = document.getElementById(`table-body-${id}`);
+  if (body) body.innerHTML = renderSeatedListHtml(id, rows);
+  return true;
+}
+let preloadSeq = 0;
+async function preloadAllTableGuests(tables) {
+  const seq = ++preloadSeq, stamp = ++guestReqSeq;
+  try {
+    const r = await (await fetch('/wedding/api/seats.php?all_table_guests=1')).json();
+    if (!r.ok || seq !== preloadSeq) return;
+    const byTable = r.data || {};
+    tables.forEach(function(t){
+      if (parseInt(t.is_head_table) === 1) return;
+      applyTableGuests(t.id, byTable[t.id] || [], stamp);
+    });
+  } catch (e) { /* 預載失敗不影響操作，展開時仍會個別讀取 */ }
+}
 
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 // 扣掉已經指定去主桌的人數後，這筆賓客資料還需要在一般座位安排裡占用的人數
@@ -336,6 +361,7 @@ async function loadSeats() {
   const data = await res.json();
   if (!data.ok) return;
   renderTableList(data.data);
+  preloadAllTableGuests(data.data);
 }
 
 // G18：統計卡跟著桌位列表一起更新（安排、移除、指定主桌、新增／刪除桌位後都會重新載入）
@@ -481,9 +507,13 @@ function renderSeatedListHtml(tableId, guests) {
 // ---- 主桌展開列表 ----
 
 async function loadHeadTableGuests(id) {
-  const res  = await fetch('/wedding/api/seats.php?head_table_guests=1');
-  const data = await res.json();
+  const first = document.getElementById(`table-body-${id}`);
+  if (first) first.innerHTML = headGuestsCache ? renderHeadTableBodyHtml(id, headGuestsCache) : SEATS_LOADING_HTML;
+  let data;
+  try { data = await (await fetch('/wedding/api/seats.php?head_table_guests=1')).json(); }
+  catch (e) { if (!headGuestsCache && first) first.innerHTML = SEATS_LOAD_FAIL_HTML; return; }
   if (!data.ok) return;
+  headGuestsCache = data.data;
   const body = document.getElementById(`table-body-${id}`);
   if (body) body.innerHTML = renderHeadTableBodyHtml(id, data.data);
 }
@@ -532,13 +562,17 @@ async function bulkUnassignSeated(tableId) {
   } else alert(r.error);
 }
 
+const SEATS_LOADING_HTML   = '<div style="padding:12px 14px;font-size:12px;color:#8A7D6A">讀取中…</div>';
+const SEATS_LOAD_FAIL_HTML = '<div style="padding:12px 14px;font-size:12px;color:#B23A22">名單讀取失敗，請收合後再展開一次</div>';
 async function loadTableGuests(id) {
-  const res  = await fetch(`/wedding/api/seats.php?table_id=${id}`);
-  const data = await res.json();
+  const stamp = ++guestReqSeq;
+  const first = document.getElementById(`table-body-${id}`);
+  if (first) first.innerHTML = tableGuestsCache[id] ? renderSeatedListHtml(id, tableGuestsCache[id]) : SEATS_LOADING_HTML;
+  let data;
+  try { data = await (await fetch(`/wedding/api/seats.php?table_id=${id}`)).json(); }
+  catch (e) { if (!tableGuestsCache[id] && first) first.innerHTML = SEATS_LOAD_FAIL_HTML; return; }
   if (!data.ok) return;
-  tableGuestsCache[id] = data.data;
-  const body = document.getElementById(`table-body-${id}`);
-  if (body) body.innerHTML = renderSeatedListHtml(id, data.data);
+  applyTableGuests(id, data.data, stamp);
 }
 
 function toggleRow(id) {
@@ -861,14 +895,13 @@ async function as2Refresh(){
     if (headTableTargetId) loadHeadTableGuests(headTableTargetId);
     return;
   }
+  const gStamp = ++guestReqSeq;
   const gRes  = await fetch(`/wedding/api/seats.php?table_id=${activeTableId}`);
   const gData = await gRes.json();
   if (gData.ok) {
     activeFilled = gData.data.reduce((s,g) => s + seatableOf(g), 0);
     activeBabySeats = gData.data.reduce((s,g) => s + as2Baby(g), 0);
-    tableGuestsCache[activeTableId] = gData.data;
-    const body = document.getElementById(`table-body-${activeTableId}`);
-    if (body) body.innerHTML = renderSeatedListHtml(activeTableId, gData.data);
+    applyTableGuests(activeTableId, gData.data, gStamp);
   }
   loadSeats();
   loadNeedSeatList();
@@ -1051,10 +1084,19 @@ function setupTableSortable() {
   });
 }
 
+// G26R2：多選按鈕移到場地圖工具列（只在桌次清單顯示），啟用中顯示「取消多選」
+function syncTableSelectButton() {
+  const btn = document.getElementById('table-select-toggle-btn');
+  if (!btn) return;
+  btn.classList.toggle('active', tableSelectMode);
+  btn.textContent = tableSelectMode ? '取消多選' : '多選';
+  btn.setAttribute('aria-pressed', String(tableSelectMode));
+}
+
 function toggleTableSelectMode() {
   tableSelectMode = !tableSelectMode;
   selectedTableIds.clear();
-  document.getElementById('table-select-toggle-btn')?.classList.toggle('active', tableSelectMode);
+  syncTableSelectButton();
   updateTableBulkBar();
   loadSeats();
 }
@@ -1062,7 +1104,7 @@ function toggleTableSelectMode() {
 function exitTableSelectMode() {
   tableSelectMode = false;
   selectedTableIds.clear();
-  document.getElementById('table-select-toggle-btn')?.classList.remove('active');
+  syncTableSelectButton();
   updateTableBulkBar();
   loadSeats();
 }
@@ -1217,6 +1259,6 @@ loadPendingGuest();
 initPushNotify();
 loadNeedSeatList();
 </script>
-<script src="/wedding/assets/js/seating-floorplan.js?v=g25"></script>
+<script src="/wedding/assets/js/seating-floorplan.js?v=g26r2"></script>
 </div></div>
 </body></html>

@@ -6,6 +6,7 @@ requirePermissionApi('seats');
 $db = getDB();
 $wid = currentWeddingId();
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    session_write_close(); // G26：唯讀查詢不寫 Session，提早釋放鎖避免與其他請求排隊
     if (isset($_GET['catalog'])) {
         requireAdminApi();
         // Only the fields needed to identify a regular table; never return contact details.

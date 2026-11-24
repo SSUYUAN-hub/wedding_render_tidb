@@ -34,10 +34,11 @@ require_once __DIR__ . '/../includes/layout.php';
 
 <div class="topbar guests-topbar">
   <h2>賓客管理</h2><div class="topbar-actions">
+    <!-- G27：固定的新增鈕在左、收折選單在右（全系統一致） -->
+    <button class="btn btn-primary" onclick="openAddGuestModal()"><i class="ti ti-plus" aria-hidden="true"></i><span class="guest-add-long">新增賓客</span><span class="guest-add-short">新增</span></button>
     <details class="guest-tools"><summary class="btn" aria-label="管理工具"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span class="guest-tools-label">管理工具</span></summary>
       <div class="guest-tools-menu"><?php if (isAdmin()): ?><a href="/wedding/pages/guests_relations.php">關係分類管理</a><?php endif; ?><a href="/wedding/pages/guests_import.php">匯入賓客名單</a></div>
     </details>
-    <button class="btn btn-primary" onclick="openAddGuestModal()"><i class="ti ti-plus" aria-hidden="true"></i><span class="guest-add-long">新增賓客</span><span class="guest-add-short">新增</span></button>
   </div>
 </div>
 

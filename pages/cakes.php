@@ -4,9 +4,8 @@ requireLogin();if(!(isAdmin()||hasPermission('cakes')))denyAccess();
 $pageTitle='喜餅管理';$pageStyles=['admin-lists.css','cakes.css'];
 require_once __DIR__.'/../includes/layout.php';
 ?>
-<div class="topbar admin-topbar"><h2>喜餅管理</h2><div class="cake-top-actions"><?php if(hasEditPermission()): ?><button class="btn btn-primary cake-desktop-only" type="button" data-cake-extra-add>＋ 手動加入</button><?php endif; ?><button class="btn" type="button" data-cake-rules>關係預設盒數</button><button class="btn cake-desktop-only" type="button" data-cake-export>輸出總表</button><details class="admin-tools"><summary class="btn" aria-label="喜餅功能選單">⋯</summary><div class="admin-tools-menu">
-<?php if(hasEditPermission()): ?><button type="button" class="cake-mobile-only" data-cake-extra-add>手動加入喜餅對象</button><button type="button" data-cake-stock>設定喜餅總數</button><?php endif; ?>
-<button type="button" data-cake-stock-history>總數修改紀錄</button><button type="button" data-cake-rule-history>預設盒數修改紀錄</button><button type="button" class="cake-mobile-only" data-cake-export>輸出總表</button></div></details></div></div>
+<div class="topbar admin-topbar"><h2>喜餅管理</h2><div class="cake-top-actions"><?php if(hasEditPermission()): ?><button class="btn btn-primary" type="button" data-cake-extra-add>＋ 手動加入</button><?php endif; ?><details class="admin-tools"><summary class="btn" aria-label="喜餅功能選單"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> 功能</summary><div class="admin-tools-menu">
+<?php if(hasEditPermission()): ?><button type="button" data-cake-stock>設定總數</button><?php endif; ?><button type="button" data-cake-rules>預設發放數量</button><button type="button" data-cake-history>修改紀錄</button><button type="button" data-cake-export>輸出總表</button></div></details></div></div>
 <div class="content cake-content" id="cake-root">
  <div class="cake-section-heading"><span>預計發放</span><?php if(hasEditPermission()): ?><button type="button" class="btn btn-sm" data-cake-stock>設定喜餅總數</button><?php endif; ?></div>
  <div class="cake-stats cake-plan-stats" id="cake-plan-stats"></div>

@@ -63,6 +63,20 @@ function seats_abort(PDO $db, string $msg, int $code = 400, mixed $data = null):
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    // G26：GET 只讀資料、不寫 Session；登入與權限檢查完成後立即釋放 Session 鎖，
+    // 讓同一瀏覽器同時送出的查詢不必排隊（$_SESSION 仍可讀取）。
+    session_write_close();
+
+    // G26：一次回傳所有一般桌的賓客（依桌 id 分組），條件與 table_id 查詢相同，給座位頁背景預載
+    if (isset($_GET['all_table_guests'])) {
+        $stmt = $db->prepare("SELECT g.*, g.headcount, (g.headcount - g.head_table_count) AS seatable_headcount
+            FROM guests g JOIN tables_setup t ON t.id = g.table_id AND t.wedding_id = g.wedding_id
+            WHERE g.wedding_id=? AND t.is_head_table=0 AND (g.headcount - g.head_table_count) > 0 ORDER BY g.table_id, g.name");
+        $stmt->execute([$wid]);
+        $by = [];
+        foreach ($stmt->fetchAll() as $r) $by[(string)$r['table_id']][] = $r;
+        jsonOk((object)$by);
+    }
 
     // G18（2026-11-04 使用者選 A）：座位安排統計（唯讀）。只算已確認出席賓客：
     // 已安排＝已排一般桌的人數（出席－主桌人數）＋指定主桌人數（每位不超過出席人數）；新郎新娘固定 2 位不算。

@@ -25,6 +25,20 @@ window.CakeUI=(()=>{
  document.addEventListener('input',e=>{if(e.target&&e.target.dataset&&e.target.dataset.cakeReasonFor)syncReason(e.target);});
  function logValue(v,key){try{v=JSON.parse(v)}catch(e){}if(key==='extra_info')return esc(v??'');if(key==='extra_delete')return v===null?'已刪除':esc((v.name||'')+(v.role?'（'+v.role+'）':'')+'：設定 '+qty(v.planned)+'、實領 '+qty(v.received,true));return key==='note'?esc(v||'空白'):v===null?(key==='receive'?'未登記':key==='rule'?'未設定（沿用上一層）':'未設定'):esc(v)+' 盒';}
  const labels={stock:'喜餅總數',plan:'設定發放',receive:'實際領取',note:'喜餅備註',rule:'預設盒數',extra_info:'名單資料',extra_delete:'刪除手動加入'},sources={extra:'手動加入',default:'系統預設',cakes:'喜餅管理',batch:'批次修改',scan:'報到登記',checkin:'現場報到更正',cakes_fix:'喜餅管理更正',guests:'新增賓客',import:'匯入賓客',undo:'取消報到'};
+ // G27：總數與預設發放數量的修改紀錄合併為一個視窗，以分頁切換；切到該分頁時才讀取，同一次開啟內重複切換不重讀
+ const historySources={stock:'/wedding/api/cakes.php?stock_history=1',rule:'/wedding/api/cakes.php?rule_history=1'};
+ let historyCache={},historySeq=0;
+ function historyTabs(kind){return '<div class="cake-history-tabs" role="tablist" aria-label="修改紀錄類別">'+[['stock','總數修改'],['rule','預設發放數量修改']].map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(k===kind)+'" data-cake-history-tab="'+k+'">'+t+'</button>').join('')+'</div>';}
+ function historyDialog(kind){historyCache={};open('修改紀錄',historyTabs(kind)+'<div id="cake-history-list"></div>');historyTab(kind);}
+ async function historyTab(kind){
+  if(!historySources[kind])return;
+  document.querySelectorAll('[data-cake-history-tab]').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.cakeHistoryTab===kind)));
+  const box=document.getElementById('cake-history-list');if(!box)return;
+  if(historyCache[kind]){box.innerHTML=history(historyCache[kind]);return;}
+  const seq=++historySeq;box.innerHTML='<div class="cake-dim">讀取中…</div>';
+  try{const logs=await request(historySources[kind]);historyCache[kind]=logs;if(seq===historySeq&&document.getElementById('cake-history-list'))document.getElementById('cake-history-list').innerHTML=history(logs);}
+  catch(e){if(seq===historySeq&&document.getElementById('cake-history-list'))document.getElementById('cake-history-list').innerHTML='<div class="admin-inline-error">'+esc(e.message)+'</div>';}
+ }
  function history(logs){return logs.length?'<ol class="cake-audit">'+logs.map(l=>'<li><small>'+esc(l.created_at)+' · '+esc(l.actor_name)+' · '+esc(sources[l.source]||l.source)+'</small><div>'+esc(labels[l.action]||l.action)+'：'+logValue(l.old_value,l.action)+' → '+logValue(l.new_value,l.action)+'</div>'+(l.reason?'<div>'+esc(l.reason)+'</div>':'')+'</li>').join('')+'</ol>':'<div class="cake-dim">尚無修改紀錄</div>';}
  function matches(g,f){return (!f.side||g._side===f.side)&&(!f.relation||g._relation===f.relation)&&(!f.status||(f.status==='unset'?!g.archived&&g.planned_boxes===null:f.status==='zero'?g.planned_boxes===0:Number(g.planned_boxes)>0));}
  function visible(){return rows.filter(g=>matches(g,filters)&&(!draftQuery||g.name.includes(draftQuery)));}
@@ -109,7 +123,7 @@ window.CakeUI=(()=>{
  async function rulesDialog(){try{const d=await request('/wedding/api/cakes.php?rules=1');context={kind:'rules',tree:d.tree,before:d.snapshot,draft:{}};
    d.tree.forEach(t=>{context.draft[t.id]=t.boxes===null?'':String(t.boxes);t.children.forEach(c=>{context.draft[c.id]=c.boxes===null?'':String(c.boxes);});});
    const cell=(id)=>'<input type="number" min="0" max="2147483647" step="1" inputmode="numeric" data-cake-rule="'+esc(id)+'" value="'+esc(context.draft[id])+'" placeholder="—" aria-label="預設盒數"'+(canEdit()?'':' disabled')+'>';
-   open('關係預設盒數','<div class="cake-dim cake-rule-intro">清單直接讀取系統「關係設定」。新增賓客時依所選關係自動帶入盒數（新增視窗仍可手動改）。留白＝沿用上一層；第一層也留白＝系統預設 1 盒。<strong>只影響之後新增的賓客</strong>，既有名單請篩選後用「批次修改」。</div>'
+   open('預設發放數量','<div class="cake-dim cake-rule-intro">清單直接讀取系統「關係設定」。新增賓客時依所選關係自動帶入盒數（新增視窗仍可手動改）。留白＝沿用上一層；第一層也留白＝系統預設 1 盒。<strong>只影響之後新增的賓客</strong>，既有名單請篩選後用「批次修改」。</div>'
    +'<table class="cake-rule-table"><thead><tr><th>關係</th><th>預設盒數</th><th>實際套用</th></tr></thead><tbody>'+d.tree.map(t=>'<tr class="is-top"><td>'+esc(t.label)+'</td><td>'+cell(t.id)+'</td><td data-cake-rule-eff="'+esc(t.id)+'"></td></tr>'+t.children.map(c=>'<tr><td class="is-child">'+esc(c.label)+'</td><td>'+cell(c.id)+'</td><td data-cake-rule-eff="'+esc(c.id)+'"></td></tr>').join('')).join('')+'</tbody></table>'+errorBox,
    '<button type="button" class="btn" data-cake-close>'+(canEdit()?'取消':'關閉')+'</button>'+(canEdit()?'<button type="button" class="btn btn-primary" data-cake-rules-save>儲存規則</button>':''),true);rulesEffective();}catch(e){alert(e.message);}}
  function rulesEffective(){const dr=context.draft,val=id=>/^(0|[1-9][0-9]*)$/.test(String(dr[id]??'').trim())?Number(dr[id]):null;
@@ -155,13 +169,14 @@ window.CakeUI=(()=>{
   if(b.dataset.cakeFix)return fixSave(Number(b.dataset.cakeFix),b);
   if(b.hasAttribute('data-cake-receipts'))return drawerShow();
   if(b.hasAttribute('data-cake-drawer-close')){drawerHide();if(context&&context.kind==='batch')batchPreview();else if(context&&context.kind==='extra')extraInline();else planInline();return;}
+  if(b.closest('.admin-tools-menu'))b.closest('details')?.removeAttribute('open');   // G27：點選功能選單項目後收合選單
   if(b.hasAttribute('data-cake-filter'))return filtersDialog();
   if(b.hasAttribute('data-cake-stock'))return stockDialog();
   if(b.hasAttribute('data-cake-batch'))return batchDialog();
   if(b.hasAttribute('data-cake-rules'))return rulesDialog();
   if(b.hasAttribute('data-cake-export'))return exportDialog();
-  if(b.hasAttribute('data-cake-stock-history')){b.closest('details')?.removeAttribute('open');try{open('喜餅總數修改紀錄',history(await request('/wedding/api/cakes.php?stock_history=1')));}catch(e){alert(e.message);}return;}
-  if(b.hasAttribute('data-cake-rule-history')){b.closest('details')?.removeAttribute('open');try{open('預設盒數修改紀錄',history(await request('/wedding/api/cakes.php?rule_history=1')));}catch(e){alert(e.message);}return;}
+  if(b.hasAttribute('data-cake-history'))return historyDialog('stock');
+  if(b.dataset.cakeHistoryTab)return historyTab(b.dataset.cakeHistoryTab);
   if(b.hasAttribute('data-cake-clear')){filters=emptyFilters();draftQuery='';document.getElementById('cake-search').value='';if(dialog.open)close();render();return;}
   if(b.hasAttribute('data-cake-draft-clear')){draft=emptyFilters();document.getElementById('cake-filter-draft').innerHTML=filterSelects(draft,'cake-draft');return;}
   if(b.hasAttribute('data-cake-filter-save')){filters={...draft};close();render();return;}
