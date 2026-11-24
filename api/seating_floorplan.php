@@ -6,6 +6,17 @@ requirePermissionApi('seats');
 $db = getDB();
 $wid = currentWeddingId();
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (isset($_GET['catalog'])) {
+        requireAdminApi();
+        // Only the fields needed to identify a regular table; never return contact details.
+        $st = $db->prepare('SELECT g.table_id,g.name,g.rsvp_name,g.relation,
+                GREATEST(g.headcount-g.head_table_count,0) AS seatable_headcount
+            FROM guests g JOIN tables_setup t ON t.id=g.table_id AND t.wedding_id=g.wedding_id
+            WHERE g.wedding_id=? AND t.is_head_table=0 AND g.headcount>g.head_table_count
+            ORDER BY g.name,g.id');
+        $st->execute([$wid]);
+        jsonOk($st->fetchAll());
+    }
     if (isset($_GET['q'])) {
         if (!is_string($_GET['q'])) jsonErr('搜尋格式不正確');
         $q = trim((string)$_GET['q']);

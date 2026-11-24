@@ -60,27 +60,74 @@ await p.locator('.sf-table[data-slot="4"]').click();await p.locator('[data-actio
 await p.locator('#modal-assign.open').waitFor();assert.match(await p.locator('#assign-title').innerText(),new RegExp(fixture.table_ids[0]?'table0':''));
 assert.equal(await p.locator('#sf-detail-dialog').evaluate(n=>n.open),false);await p.locator('#modal-assign .modal-footer button').click();
 });
-await test('mapping duplicate validation and versioned save',async()=>{
-await p.locator('[data-action="settings"]').click();await p.locator('[data-mapping="4"]').waitFor();
-assert.equal(await p.locator('[data-mapping="1"]').count(),0);assert.equal(await p.locator('[data-mapping]').count(),21);
-if(width>780){
-const geometry=await p.locator('#sf-settings').evaluate(n=>{const a=n.getBoundingClientRect(),l=n.querySelector('.sf-settings-form').getBoundingClientRect(),r=n.querySelector('.sf-settings-reference').getBoundingClientRect(),fields=n.querySelector('.sf-settings-fields');return {center:Math.abs(a.left+a.width/2-innerWidth/2),top:a.top,bottom:innerHeight-a.bottom,widthGap:Math.abs(l.width-r.width),rightOf:r.left>l.right,overflow:fields.scrollHeight>fields.clientHeight+1,clipped:n.scrollWidth>n.clientWidth+1};});
-assert(geometry.center<2);assert(geometry.top>=8&&geometry.top<=20);assert(geometry.bottom>=8&&geometry.bottom<=20);assert(geometry.widthGap<2);assert(geometry.rightOf);assert.equal(geometry.overflow,false,JSON.stringify(geometry));assert.equal(geometry.clipped,false,JSON.stringify(geometry));
-}
-await p.locator('[data-mapping="5"]').selectOption(String(fixture.table_ids[0]));await p.locator('[data-action="save-settings"]').click();assert.match(await p.locator('.sf-settings-error').innerText(),/不能對應兩個/);
-await p.locator('[data-mapping="5"]').selectOption('');await p.locator('[data-action="save-settings"]').click();await p.waitForFunction(()=>!document.getElementById('sf-settings').open);
+const openSettings=async()=>{await p.locator('[data-action="settings"]').click();await p.locator(`[data-edit-mapping="${fixture.table_ids[0]}"]`).waitFor();};
+const editMapping=async index=>p.locator(`[data-edit-mapping="${fixture.table_ids[index]}"]`).click();
+const ref=slot=>p.locator(`[data-reference-slot="${slot}"] small`);
+const closeSettings=async()=>p.locator('[data-action="cancel-settings"]').click();
+await test('guest cards identify tables and search by guest, with fixed main table',async()=>{
+await openSettings();
+assert.equal(await p.locator('[data-reference-slot]').count(),21);
+assert.equal(await p.locator('[data-reference-slot="1"]').count(),0);
+if(width>780){const g=await p.locator('#sf-settings').evaluate(n=>{const a=n.getBoundingClientRect(),l=n.querySelector('.sf-settings-form').getBoundingClientRect(),r=n.querySelector('.sf-settings-reference').getBoundingClientRect();return {center:Math.abs(a.left+a.width/2-innerWidth/2),top:a.top,bottom:innerHeight-a.bottom,widthGap:Math.abs(l.width-r.width),rightOf:r.left>l.right,clipped:n.scrollWidth>n.clientWidth+1};});assert(g.center<2&&g.top>=8&&g.bottom>=8&&g.widthGap<2&&g.rightOf&&!g.clipped,JSON.stringify(g));}
+await p.locator('.sf-picker-search').fill(fixture.guest_name);
+assert.equal(await p.locator('.sf-picker-card').count(),1);
+assert.match(await p.locator('.sf-picker-card').innerText(),/table0/);
+await p.locator('.sf-picker-card summary').click();assert.match(await p.locator('.sf-picker-member').innerText(),/2 人/);
+await closeSettings();
 });
-await test('draft reference updates and cancel preserves stored mapping',async()=>{
-await p.locator('[data-action="settings"]').click();await p.locator('[data-mapping="5"]').waitFor();
-await p.locator('[data-mapping="5"]').selectOption(String(fixture.table_ids[1]));
-assert.match(await p.locator('[data-reference-slot="5"] small').textContent(),/table1/);
-assert.equal(await p.locator('.sf-map [data-slot="5"]').count(),1);
-if(width<=780)await p.locator('[data-settings-pane="map"]').click();
-await p.locator('[data-reference-slot="21"]').click();
-assert.equal(await p.evaluate(()=>document.activeElement.dataset.mapping),'21');
+await test('mapped card can move to empty position, cancel restores persisted mapping',async()=>{
+await openSettings();await editMapping(0);
+assert.equal(await p.locator('.sf-edit-position option').count(),21);assert.equal(await p.locator('[data-action="apply-mapping-edit"]').isDisabled(),true);
+await p.locator('.sf-edit-position').selectOption('5');await p.locator('[data-action="apply-mapping-edit"]').click();
+assert.match(await ref(5).textContent(),/table0/);assert.match(await ref(4).textContent(),/尚未對應/);
+await closeSettings();await openSettings();assert.match(await ref(4).textContent(),/table0/);assert.match(await ref(5).textContent(),/尚未對應/);await closeSettings();
+});
+await test('occupied target requires explicit two-table swap, save survives reopen',async()=>{
+await openSettings();await editMapping(0);await p.locator('.sf-edit-position').selectOption('22');
+assert.match(await p.locator('.sf-edit-summary').innerText(),/table0[\s\S]*4 桌 → 飯店 備桌[\s\S]*table1[\s\S]*備桌 → 飯店 4 桌/);
+assert.equal(await p.locator('[data-action="apply-mapping-edit"]').innerText(),'確認交換兩桌');
+await p.locator('[data-action="save-settings"]').click();assert.match(await p.locator('.sf-settings-error').innerText(),/先套用或取消/);
+const visibleActions=await p.locator('[data-action="apply-mapping-edit"]').evaluate(n=>{const a=n.getBoundingClientRect(),v=n.closest('.sf-settings-fields').getBoundingClientRect();return a.top>=v.top&&a.bottom<=v.bottom+1;});assert.equal(visibleActions,true,'swap confirmation must remain inside the visible scroll area');
 await p.screenshot({path:path.join(output,`mapping-settings-${width}.png`),fullPage:true});
-await p.locator('[data-action="cancel-settings"]').click();
-await p.locator('[data-action="settings"]').click();await p.locator('[data-mapping="5"]').waitFor();assert.equal(await p.locator('[data-mapping="5"]').inputValue(),'');await p.locator('[data-action="cancel-settings"]').click();
+await p.locator('[data-action="apply-mapping-edit"]').click();assert.match(await ref(4).textContent(),/table1/);assert.match(await ref(22).textContent(),/table0/);
+await p.locator('[data-action="save-settings"]').click();await p.waitForFunction(()=>!document.getElementById('sf-settings').open);
+await openSettings();assert.match(await ref(22).textContent(),/table0/);
+// Restore the fixture mapping through the same explicit swap workflow.
+await editMapping(0);await p.locator('.sf-edit-position').selectOption('4');await p.locator('[data-action="apply-mapping-edit"]').click();
+await p.locator('[data-action="save-settings"]').click();await p.waitForFunction(()=>!document.getElementById('sf-settings').open);
+});
+await test('unlink, card cancel, reference navigation, empty table assignment',async()=>{
+await openSettings();await editMapping(0);await p.locator('.sf-edit-position').selectOption('5');await p.locator('[data-action="cancel-mapping-edit"]').click();assert.match(await ref(4).textContent(),/table0/);
+await editMapping(0);await p.locator('[data-action="unlink-mapping"]').click();assert.match(await ref(4).textContent(),/尚未對應/);
+if(width<=780)await p.locator('[data-settings-pane="map"]').click();await p.locator('[data-reference-slot="21"]').click();
+assert.equal(await p.locator('.sf-picker-current').innerText(),'選擇飯店 21 桌 的賓客桌位');
+await p.locator(`[data-pick-mapping="${fixture.table_ids[0]}"]`).click();assert.match(await ref(21).textContent(),/table0/);
+assert.equal(await p.locator(`[data-edit-mapping="${fixture.table_ids[0]}"]`).isEnabled(),true);
+assert.equal(await p.locator(`[data-edit-mapping="${fixture.table_ids[1]}"]`).isEnabled(),true);
+assert.equal(await p.locator('#sf-settings').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);
+await closeSettings();
+});
+if(width===1700)await test('guest markup is displayed as text, not executable content',async()=>{
+const literal='<img src=x onerror="window.g25Unsafe=true">';
+await p.route('**/api/seating_floorplan.php?catalog=1',async r=>{const response=await r.fetch();const data=await response.json();const member=data.data.find(g=>Number(g.table_id)===Number(fixture.table_ids[0]));member.name=literal;member.relation=literal;await r.fulfill({response,json:data});});
+await openSettings();await p.locator('.sf-picker-search').fill(literal);assert.equal(await p.locator('.sf-picker-card').count(),1);assert((await p.locator('.sf-picker-card').innerText()).includes(literal));assert.equal(await p.locator('.sf-picker-card img').count(),0);assert.equal(await p.evaluate(()=>window.g25Unsafe),undefined);
+await closeSettings();await p.unroute('**/api/seating_floorplan.php?catalog=1');
+});
+if(width===1700)await test('deleted table mapping is omitted from editable draft',async()=>{
+await p.route('**/api/seating_floorplan.php',async r=>{if(r.request().method()!=='GET'){await r.continue();return;}const response=await r.fetch(),data=await response.json();data.data.mapping[21]=2147483647;await r.fulfill({response,json:data});});
+await openSettings();assert.match(await ref(21).textContent(),/尚未對應/);
+const posted=p.waitForRequest(r=>r.url().endsWith('/api/seating_floorplan.php')&&r.method()==='POST');await p.locator('[data-action="save-settings"]').click();const body=(await posted).postDataJSON();assert.equal(body.mapping[21],undefined);await p.waitForFunction(()=>!document.getElementById('sf-settings').open);await p.unroute('**/api/seating_floorplan.php');
+});
+if(width===1700)await test('stale mapping save is rejected without closing draft',async()=>{
+await openSettings();
+const result=await p.evaluate(async csrf=>{const url='/wedding/api/seating_floorplan.php';const current=(await (await fetch(url)).json()).data;const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action:'save_mapping',mapping:current.mapping,version:current.version})});return r.status;},fixture.client.csrf);
+assert.equal(result,200);await p.locator('[data-action="save-settings"]').click();await p.locator('.sf-settings-error').filter({hasText:'其他人更新'}).waitFor();
+assert.equal(await p.locator('#sf-settings').evaluate(n=>n.open),true);await closeSettings();
+});
+if(width===390)await test('catalog read failure disables save and allows retry',async()=>{
+await p.route('**/api/seating_floorplan.php?catalog=1',r=>r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,error:'unavailable'})}));
+await p.locator('[data-action="settings"]').click();await p.locator('.sf-settings-error').filter({hasText:'名單讀取失敗'}).waitFor();assert.equal(await p.locator('[data-action="save-settings"]').isDisabled(),true);
+await closeSettings();await p.unroute('**/api/seating_floorplan.php?catalog=1');await openSettings();await closeSettings();
 });
 await test('list switch preserves original table controls',async()=>{
 await p.locator('#seating-floorplan [data-view="list"]').click();assert.equal(await p.locator('#seating-list-view').isVisible(),true);assert.equal(await p.locator('.sf-layout').isVisible(),false);

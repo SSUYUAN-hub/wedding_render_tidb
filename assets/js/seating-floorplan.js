@@ -6,7 +6,7 @@
   root.innerHTML = `<div class="sf-tools"><div class="sf-tabs" role="group" aria-label="座位檢視"><button class="btn btn-sm" data-view="map" aria-pressed="true">場地圖</button><button class="btn btn-sm" data-view="list" aria-pressed="false">桌次清單</button></div><form class="sf-search"><input type="search" aria-label="搜尋賓客姓名或飯店桌號" placeholder="搜尋姓名或飯店桌號"><button class="btn btn-sm" type="submit">搜尋</button></form>${IS_ADMIN ? '<button class="btn btn-sm" data-action="settings">設定桌次對應</button>' : ''}</div><div class="sf-status" role="status"></div><div class="sf-results"></div><section class="sf-layout"><div class="sf-venue"><div class="sf-caption"><span>現場桌次配置</span><span>依飯店 I＋II 廳配置圖</span></div><div class="sf-map" aria-label="舞台在上、入口在下、中央為進場走道"><div class="sf-stage">舞　台</div><div class="sf-service">備餐區</div><div class="sf-sound">音控台</div><div class="sf-aisle"><span>進 場 走 道</span></div><div class="sf-table-layer"></div><div class="sf-door">入口</div></div><div class="sf-outside"><span>送客背板</span><span>收禮桌</span></div><div class="sf-legend">米色：已選桌　淡橘：已滿　虛線：尚未對應</div></div><div id="sf-detail-slot"><aside class="sf-panel" aria-label="桌次明細"></aside></div></section><dialog id="sf-detail-dialog" aria-label="桌次賓客清單"><div class="sf-sheet-top"><button class="sf-grip" aria-label="下滑或點選關閉清單"><span></span></button><button class="sf-sheet-close" data-action="close">關閉</button></div><div class="sf-sheet-body"></div></dialog><dialog id="sf-settings" aria-labelledby="sf-settings-title"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub">飯店 1 號是主桌。請明確選擇每個位置對應的系統桌位，同一桌只能放在一個位置。此設定不會移動賓客或改變容量；未對應的桌仍保留於桌次清單。備桌選擇系統桌位後即可使用。</p><div class="sf-mapping-grid"></div><p class="sf-settings-error sf-sub" role="alert"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存</button><button class="btn" data-action="cancel-settings">取消</button></div></dialog>`;
   const $ = s => root.querySelector(s);
   const panel = $('.sf-panel'), dialog = $('#sf-detail-dialog'), settings = $('#sf-settings');
-  settings.innerHTML = `<div class="sf-settings-layout"><section class="sf-settings-form" aria-label="設定桌次對應"><header class="sf-settings-header"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub">選擇系統桌位，右側同步標示。每桌只能對應一個位置。</p></header><div class="sf-settings-fields"><div class="sf-mapping-grid"></div></div><footer class="sf-settings-footer"><p class="sf-settings-error sf-sub" role="alert"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存</button><button class="btn" data-action="cancel-settings">取消</button></div></footer></section><section class="sf-settings-reference" aria-label="場地桌次參照"><header class="sf-settings-header"><h3>場地桌次排列</h3><p class="sf-sub">點選圖上的桌次，定位左側設定。</p></header><div class="sf-settings-map"></div></section></div>`;
+  settings.innerHTML = `<div class="sf-settings-layout"><section class="sf-settings-form" aria-label="設定桌次對應"><header class="sf-settings-header"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub sf-picker-current" aria-live="polite"></p><label class="sf-picker-search-label">搜尋桌名、關係或賓客姓名<input type="search" class="sf-picker-search" placeholder="輸入桌名、關係或姓名"></label></header><div class="sf-settings-fields" aria-label="系統桌位名單"></div><footer class="sf-settings-footer"><p class="sf-settings-error sf-sub" role="alert"></p><p class="sf-draft-status sf-sub" role="status"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存全部對應</button><button class="btn" data-action="cancel-settings">取消變更</button></div></footer></section><section class="sf-settings-reference" aria-label="場地桌次參照"><header class="sf-settings-header"><h3>場地桌次排列</h3><p class="sf-sub">點選飯店位置，再從左側名單選擇桌位。主桌固定。</p></header><div class="sf-settings-map"></div></section></div>`;
   const reference = $('.sf-venue').cloneNode(true);
   reference.querySelector('.sf-caption').remove();
   reference.querySelector('.sf-legend').textContent='主桌固定 · 右圖顯示尚未儲存的設定';
@@ -29,6 +29,7 @@
   let tables = [], mapping = {}, version = 0, selected = null, view = 'map';
   let mappingReady = false, detailSeq = 0, searchSeq = 0, returnFocus = null, submitting = false;
   let swipe = null, suppressClick = false;
+  let draft = {}, catalog = [], pickerTables = [], activePosition = 2, editingTable = null, editPosition = 2, settingsSeq = 0, settingsLoaded = false;
   const text = v => String(v ?? '');
   const escape = v => text(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const tableById = id => tables.find(t => Number(t.id) === Number(id));
@@ -124,48 +125,75 @@
     $('.sf-sheet-body').scrollTop=bodyScroll;
     if(hadFocus&&dialog.open)$('.sf-sheet-close').focus({preventScroll:true});
   }
-  async function showSettings() {
+  async function showSettings(position = 2) {
     if(!IS_ADMIN)return;
     closeDetail();
+    const sequence=++settingsSeq;
+    activePosition=position;editingTable=null;settingsLoaded=false;draft={};
+    $('.sf-picker-search').value='';$('.sf-draft-status').textContent='';
     settings.dataset.pane='form';
     settingsNav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.settingsPane==='form')));
-    settings.showModal();$('.sf-mapping-grid').textContent='讀取配置中…';$('.sf-settings-error').textContent='';
+    settings.showModal();$('.sf-settings-fields').textContent='讀取配置與賓客名單中…';$('.sf-settings-error').textContent='';
+    $('.sf-settings-map .sf-table-layer').replaceChildren();$('.sf-picker-current').textContent='';
     $('[data-action="save-settings"]').disabled=true;
     try {
-      const data=await request('/wedding/api/seating_floorplan.php');mapping=data.mapping||{};version=Number(data.version);mappingReady=true;
-      $('.sf-mapping-grid').innerHTML=Array.from({length:21},(_,i)=>{
-        const slot=i+2,options=tables.filter(t=>Number(t.is_head_table)!==1);
-        return `<label class="sf-mapping-row" data-mapping-row="${slot}"><span>${label(slot)}</span><select data-mapping="${slot}" aria-label="${label(slot)}對應系統桌位"><option value="">${slot===22?'備桌未啟用':'尚未對應'}</option>${options.map(t=>`<option value="${Number(t.id)}" ${slotId(slot)===Number(t.id)?'selected':''}>${escape(t.name)}（${Number(t.capacity)} 位）</option>`).join('')}</select></label>`;
-      }).join('');
-      drawReference(2);
+      const [data,guests,currentTables]=await Promise.all([request('/wedding/api/seating_floorplan.php'),request('/wedding/api/seating_floorplan.php?catalog=1'),request('/wedding/api/seats.php')]);
+      if(sequence!==settingsSeq||!settings.open)return;
+      mapping=data.mapping||{};version=Number(data.version);mappingReady=true;
+      catalog=guests;pickerTables=currentTables.filter(t=>Number(t.is_head_table)!==1);
+      draft={};const used=new Set();
+      for(const [slot,value] of Object.entries(mapping)){
+        const id=Number(value),position=Number(slot);
+        if(Number.isInteger(position)&&position>=2&&position<=22&&pickerTable(id)&&!used.has(id)){draft[position]=id;used.add(id);}
+      }
+      const head=currentTables.find(t=>Number(t.is_head_table)===1);if(head)draft[1]=Number(head.id);
+      settingsLoaded=true;drawPicker();drawReference(activePosition);
       $('[data-action="save-settings"]').disabled=false;
-    } catch(_){$('.sf-mapping-grid').textContent='';$('.sf-settings-error').textContent='設定讀取失敗，請取消後重試。';}
+    } catch(_){if(sequence!==settingsSeq||!settings.open)return;$('.sf-settings-fields').textContent='';$('.sf-settings-error').textContent='設定或名單讀取失敗，請取消後重試。';}
   }
-  function mappingDraft() {
-    const draft={};
-    const head=tables.find(t=>Number(t.is_head_table)===1);
-    if(head)draft[1]=Number(head.id);
-    root.querySelectorAll('[data-mapping]').forEach(s=>{if(s.value)draft[s.dataset.mapping]=Number(s.value);});
-    return draft;
+  const pickerTable = id => pickerTables.find(t=>Number(t.id)===Number(id));
+  const locationOf = id => Object.keys(draft).map(Number).find(s=>s>1&&Number(draft[s])===Number(id));
+  function editMarkup(t,from) {
+    return `<div class="sf-mapping-edit"><label>修改「${escape(t.name)}」的飯店位置<select class="sf-edit-position" aria-label="修改飯店位置">${Array.from({length:21},(_,i)=>{
+      const slot=i+2,other=pickerTable(draft[slot]);
+      return `<option value="${slot}" ${slot===editPosition?'selected':''}>飯店 ${label(slot)}${slot===from?'（目前位置）':other?'（'+escape(other.name)+'，將交換）':'（未對應）'}</option>`;
+    }).join('')}</select></label><div class="sf-edit-summary" role="status"></div><div class="sf-actions"><button type="button" class="btn btn-primary" data-action="apply-mapping-edit">套用變更</button><button type="button" class="btn" data-action="cancel-mapping-edit">取消</button><button type="button" class="btn sf-unlink" data-action="unlink-mapping">解除對應</button></div></div>`;
+  }
+  function drawPicker() {
+    const q=$('.sf-picker-search').value.trim().toLocaleLowerCase();
+    const found=pickerTables.filter(t=>[t.name,...catalog.filter(g=>Number(g.table_id)===Number(t.id)).flatMap(g=>[g.name,g.rsvp_name,g.relation])].join(' ').toLocaleLowerCase().includes(q));
+    $('.sf-picker-current').textContent='選擇飯店 '+label(activePosition)+' 的賓客桌位';
+    $('.sf-settings-fields').innerHTML=found.length?found.map(t=>{
+      const guests=catalog.filter(g=>Number(g.table_id)===Number(t.id)),from=locationOf(t.id);
+      const relations=[...new Set(guests.map(g=>g.relation).filter(Boolean))];
+      return `<article class="sf-picker-card ${Number(draft[activePosition])===Number(t.id)?'sf-picked':''}" data-picker-card="${Number(t.id)}"><div class="sf-picker-card-heading"><strong>${escape(t.name)}</strong><span>${effective(t)}／${Number(t.capacity)} 位</span></div><div class="sf-sub">${escape(relations.slice(0,3).join('、')||'未設定關係')} · ${guests.length} 組賓客</div><div class="sf-picker-names">${guests.length?guests.slice(0,3).map(g=>escape(g.name)).join('、')+(guests.length>3?'…':''):'此桌尚無賓客'}</div>${guests.length?`<details><summary>展開名單與人數</summary>${guests.map(g=>`<div class="sf-picker-member"><span>${escape(g.name)}</span><span>${Number(g.seatable_headcount)} 人</span></div>`).join('')}</details>`:''}<div class="sf-picker-card-footer"><span>${from?'已對應飯店 '+label(from):'尚未對應場地位置'}</span><button type="button" class="btn btn-sm" ${from?`data-edit-mapping="${Number(t.id)}"`:`data-pick-mapping="${Number(t.id)}"`}>${from?'修改對應':'對應到 '+label(activePosition)}</button></div>${editingTable===Number(t.id)&&from?editMarkup(t,from):''}</article>`;
+    }).join(''):'<p class="sf-sub">'+(pickerTables.length?'查無桌位或賓客。':'尚無可對應的一般桌位，請先在桌次清單新增。')+'</p>';
+    updateEditSummary();
+  }
+  function updateEditSummary() {
+    if(!editingTable)return;
+    const t=pickerTable(editingTable),from=locationOf(editingTable),other=pickerTable(draft[editPosition]);
+    $('.sf-edit-summary').innerHTML=from===editPosition?'目前位置未變更。':`<div>${escape(t.name)}：飯店 ${label(from)} → 飯店 ${label(editPosition)}</div>${other?`<div>${escape(other.name)}：飯店 ${label(editPosition)} → 飯店 ${label(from)}</div>`:''}`;
+    const button=$('[data-action="apply-mapping-edit"]');button.disabled=from===editPosition;button.textContent=other&&from!==editPosition?'確認交換兩桌':'套用變更';
+    $('.sf-mapping-edit').scrollIntoView({block:'nearest'});
+  }
+  function draftChanged(message) {
+    editingTable=null;$('.sf-settings-error').textContent='';$('.sf-draft-status').textContent=message+'，尚未儲存。';drawPicker();drawReference(activePosition);
   }
   function drawReference(active) {
-    const draft=mappingDraft();
-    root.querySelectorAll('[data-mapping-row]').forEach(row=>row.classList.toggle('sf-active',Number(row.dataset.mappingRow)===active));
     $('.sf-settings-map .sf-table-layer').innerHTML=Array.from({length:22},(_,i)=>{
-      const slot=i+1,t=tableById(draft[slot]),[x,y]=position(slot);
+      const slot=i+1,t=slot===1?tables.find(t=>Number(t.is_head_table)===1):pickerTable(draft[slot]),[x,y]=position(slot);
       return `<button type="button" class="sf-table ${slot===1?'sf-head':''} ${!t?'sf-unmapped':''} ${slot===active?'sf-selected':''}" style="left:${x}%;top:${y}%" ${slot===1?'disabled':`data-reference-slot="${slot}"`} aria-label="${escape(label(slot)+(t?'，'+t.name:'，尚未對應'))}"><strong>${label(slot)}</strong><small>${slot===1?'固定':t?escape(t.name):'尚未對應'}</small></button>`;
     }).join('');
   }
   async function saveSettings() {
-    if(submitting)return;
+    if(submitting||!settingsLoaded)return;
+    if(editingTable){$('.sf-settings-error').textContent='請先套用或取消卡片中的修改，再儲存全部對應。';$('.sf-mapping-edit').scrollIntoView({block:'nearest'});return;}
     const next={},used=new Set();
-    const head=tables.find(t=>Number(t.is_head_table)===1);
-    if(head){next[1]=Number(head.id);used.add(Number(head.id));}
-    for(const select of root.querySelectorAll('[data-mapping]')) {
-      if(!select.value)continue;
-      const id=Number(select.value);
+    for(const [slot,value] of Object.entries(draft)) {
+      const id=Number(value);
       if(used.has(id)){$('.sf-settings-error').textContent='同一張系統桌位不能對應兩個位置。';return;}
-      used.add(id);next[select.dataset.mapping]=id;
+      used.add(id);next[slot]=id;
     }
     submitting=true;$('[data-action="save-settings"]').disabled=true;
     try {
@@ -178,13 +206,23 @@
     const b=e.target.closest('button');if(!b||b.disabled)return;
     if(b.classList.contains('sf-grip')){if(suppressClick){suppressClick=false;return;}closeDetail();return;}
     if(b.dataset.settingsPane){settings.dataset.pane=b.dataset.settingsPane;settingsNav.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));return;}
-    if(b.dataset.referenceSlot){const slot=Number(b.dataset.referenceSlot);settings.dataset.pane='form';settingsNav.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.settingsPane==='form')));drawReference(slot);const select=root.querySelector(`[data-mapping="${slot}"]`);select?.focus({preventScroll:true});select?.scrollIntoView({block:'nearest'});return;}
+    if(settings.contains(b)&&submitting)return;
+    if(b.dataset.referenceSlot){if(!settingsLoaded)return;activePosition=Number(b.dataset.referenceSlot);editingTable=null;$('.sf-picker-search').value='';settings.dataset.pane='form';settingsNav.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.settingsPane==='form')));drawPicker();drawReference(activePosition);$('.sf-picker-search').focus({preventScroll:true});return;}
+    if(b.dataset.editMapping){editingTable=Number(b.dataset.editMapping);editPosition=locationOf(editingTable);drawPicker();$('.sf-mapping-edit')?.scrollIntoView({block:'nearest'});$('.sf-edit-position')?.focus({preventScroll:true});return;}
+    if(b.dataset.pickMapping){const id=Number(b.dataset.pickMapping);if(!pickerTable(id)||locationOf(id))return;draft[activePosition]=id;draftChanged('已更新飯店 '+label(activePosition)+' 的對應');return;}
     if(b.dataset.view){setView(b.dataset.view);return;}
-    if(b.dataset.slot){const id=slotId(Number(b.dataset.slot));if(id)openTable(id,b);else if(IS_ADMIN)showSettings();return;}
+    if(b.dataset.slot){const slot=Number(b.dataset.slot),id=slotId(slot);if(id)openTable(id,b);else if(IS_ADMIN)showSettings(slot);return;}
     if(b.dataset.table){openTable(Number(b.dataset.table),b);return;}
     switch(b.dataset.action){
       case 'close':closeDetail();break;
       case 'settings':showSettings();break;
+      case 'cancel-mapping-edit':editingTable=null;drawPicker();$('.sf-settings-error').textContent='';break;
+      case 'apply-mapping-edit':{
+        const from=locationOf(editingTable);if(!from||from===editPosition||editPosition<2||editPosition>22)return;
+        const other=draft[editPosition];draft[editPosition]=editingTable;if(other)draft[from]=other;else delete draft[from];
+        activePosition=editPosition;draftChanged(other?'已交換兩桌位置':'已修改對應位置');break;
+      }
+      case 'unlink-mapping':{const from=locationOf(editingTable);if(from)delete draft[from];draftChanged('已解除對應，賓客名單不變');break;}
       case 'cancel-settings':if(!submitting)settings.close();break;
       case 'save-settings':saveSettings();break;
       case 'assign':{
@@ -201,8 +239,9 @@
       }
     }
   });
-  settings.addEventListener('focusin',e=>{if(e.target.matches('[data-mapping]'))drawReference(Number(e.target.dataset.mapping));});
-  settings.addEventListener('change',e=>{if(e.target.matches('[data-mapping]')){drawReference(Number(e.target.dataset.mapping));$('.sf-settings-error').textContent='';}});
+  $('.sf-picker-search').addEventListener('input',()=>{if(!settingsLoaded||submitting)return;editingTable=null;drawPicker();});
+  settings.addEventListener('change',e=>{if(e.target.matches('.sf-edit-position')&&!submitting){editPosition=Number(e.target.value);updateEditSummary();}});
+  settings.addEventListener('close',()=>{++settingsSeq;settingsLoaded=false;catalog=[];pickerTables=[];draft={};editingTable=null;$('.sf-settings-fields').replaceChildren();});
   settings.addEventListener('cancel',e=>{if(submitting)e.preventDefault();});
   $('.sf-search').addEventListener('submit',async e=>{
     e.preventDefault();const input=$('.sf-search input'),q=input.value.trim(),seq=++searchSeq;

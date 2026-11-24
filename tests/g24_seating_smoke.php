@@ -79,6 +79,9 @@ try{
     check24('anonymous denied',http24('api/seating_floorplan.php')['status']===401);
     check24('permission denied',http24('api/seating_floorplan.php',$clients['denied'])['status']===403);
     check24('staff can read',http24('api/seating_floorplan.php',$clients['staff'])['status']===200);
+    check24('catalog anonymous denied',http24('api/seating_floorplan.php?catalog=1')['status']===401);
+    check24('catalog permission denied',http24('api/seating_floorplan.php?catalog=1',$clients['denied'])['status']===403);
+    check24('catalog staff denied',http24('api/seating_floorplan.php?catalog=1',$clients['staff'])['status']===403);
     $loaded=http24('api/seating_floorplan.php',$clients['admin'])['json']['data'];$version=(int)$loaded['version'];
     $summaryBefore=http24('api/seats.php?summary=1',$clients['admin'])['json']['data'];
     check24('table summary totals reconcile',(int)$summaryBefore['tables']===(int)$summaryBefore['seated_tables']+(int)$summaryBefore['unseated_tables']);
@@ -100,6 +103,18 @@ try{
     check24('search returns guest without phone',count($found)===1&&!array_key_exists('phone',$found[0]));
     $seat=fn($p)=>http24('api/seats.php',$clients['admin'],$p);
     check24('existing assign endpoint works',($seat(['action'=>'bulk_assign','table_id'=>$tids[0],'guest_ids'=>[$gids[0]]])['json']['ok']??false));
+    $catalog=http24('api/seating_floorplan.php?catalog=1',$clients['admin'])['json']['data'];
+    $members=array_values(array_filter($catalog,fn($g)=>(int)$g['table_id']===$tids[0]));
+    check24('catalog identifies assigned guest with remaining seats',count($members)===1&&$members[0]['name']===$prefix.'guest'&&(int)$members[0]['seatable_headcount']===2);
+    check24('catalog only returns identification fields',count($members)===1&&array_keys($members[0])===['table_id','name','rsvp_name','relation','seatable_headcount']);
+    $db->prepare('UPDATE guests SET head_table_count=1 WHERE id=?')->execute([$gids[0]]);
+    $partial=http24('api/seating_floorplan.php?catalog=1',$clients['admin'])['json']['data'];
+    $partial=array_values(array_filter($partial,fn($g)=>(int)$g['table_id']===$tids[0]));
+    check24('catalog excludes people seated at main table from member count',count($partial)===1&&(int)$partial[0]['seatable_headcount']===1);
+    $db->prepare('UPDATE guests SET head_table_count=2 WHERE id=?')->execute([$gids[0]]);
+    $allHead=http24('api/seating_floorplan.php?catalog=1',$clients['admin'])['json']['data'];
+    check24('catalog omits groups seated entirely at main table',!array_filter($allHead,fn($g)=>(int)$g['table_id']===$tids[0]));
+    $db->prepare('UPDATE guests SET head_table_count=0 WHERE id=?')->execute([$gids[0]]);
     $summaryAfter=http24('api/seats.php?summary=1',$clients['admin'])['json']['data'];
     check24('assigning first guest changes one empty table to arranged',(int)$summaryAfter['seated_tables']===(int)$summaryBefore['seated_tables']+1&&(int)$summaryAfter['unseated_tables']===(int)$summaryBefore['unseated_tables']-1);
     check24('arranged people reflect real guest headcount',(int)$summaryAfter['seated']===(int)$summaryBefore['seated']+2);

@@ -88,3 +88,27 @@
 @media(prefers-reduced-motion:reduce){#seating-floorplan #sf-detail-dialog[open]{animation:none}}
 @media(max-width:780px){#seating-floorplan #sf-settings{width:94vw;height:calc(100dvh - 16px)}#seating-floorplan .sf-settings-layout{grid-template-columns:1fr;gap:0}#seating-floorplan .sf-settings-mobile-nav{display:flex;gap:8px;padding:10px 12px;background:#fff;border-radius:12px 12px 0 0;border-bottom:1px solid var(--sf-line);flex-shrink:0}#seating-floorplan .sf-settings-mobile-nav button[aria-pressed=true]{background:var(--sf-soft)}#seating-floorplan #sf-settings[data-pane="form"] .sf-settings-reference,#seating-floorplan #sf-settings[data-pane="map"] .sf-settings-form{display:none}#seating-floorplan .sf-settings-form,#seating-floorplan .sf-settings-reference{border-top:0;border-radius:0 0 12px 12px}#seating-floorplan .sf-settings-header{padding:14px 16px}#seating-floorplan .sf-settings-fields{padding:14px}#seating-floorplan .sf-mapping-row{grid-template-columns:48px minmax(0,1fr)}}
 @media(pointer:coarse){#seating-floorplan .sf-mapping-grid select{min-height:44px}}
+
+/* G25: identify system tables by their guest lists, and edit existing mappings. */
+#seating-floorplan .sf-picker-search-label{display:flex;flex-direction:column;gap:6px;font-size:12px;margin-top:12px}
+#seating-floorplan .sf-picker-search,#seating-floorplan .sf-edit-position{width:100%;min-width:0;padding:10px;border:1px solid var(--sf-line);border-radius:7px;background:#fff;color:#3d362e;font:inherit}
+#seating-floorplan .sf-picker-card{padding:15px;border:1px solid var(--sf-line);border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+#seating-floorplan .sf-picker-card.sf-picked{border:2px solid var(--sf-gold);background:var(--sf-soft)}
+#seating-floorplan .sf-picker-card-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+#seating-floorplan .sf-picker-card-heading strong{font-weight:500;font-size:16px;min-width:0}
+#seating-floorplan .sf-picker-card-heading>span{font-size:12px;color:#74695c;white-space:nowrap}
+#seating-floorplan .sf-picker-card .sf-sub{margin:6px 0 10px}
+#seating-floorplan .sf-picker-names{font-size:14px;line-height:1.7}
+#seating-floorplan .sf-picker-card details{font-size:12px;margin-top:10px}
+#seating-floorplan .sf-picker-card summary{display:flex;align-items:center;min-height:32px;color:#74695c;cursor:pointer}
+#seating-floorplan .sf-picker-member{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--sf-line)}
+#seating-floorplan .sf-picker-member>span:last-child{white-space:nowrap}
+#seating-floorplan .sf-picker-card-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:var(--sf-gold)}
+#seating-floorplan .sf-mapping-edit{margin-top:12px;padding:12px;background:#faf7f2;border:1px solid var(--sf-line);border-radius:8px;font-size:13px}
+#seating-floorplan .sf-mapping-edit label{display:flex;flex-direction:column;gap:8px}
+#seating-floorplan .sf-edit-summary{line-height:1.8;margin-top:10px}
+#seating-floorplan .sf-mapping-edit .sf-actions{margin-top:12px}
+#seating-floorplan .sf-mapping-edit .btn{font-size:12px;padding:8px 10px}
+#seating-floorplan .sf-unlink{margin-left:auto}
+#seating-floorplan .sf-draft-status:empty{display:none}
+@media(max-width:780px){#seating-floorplan .sf-picker-search,#seating-floorplan .sf-edit-position{font-size:16px;min-height:44px}#seating-floorplan .sf-picker-card-footer button,#seating-floorplan .sf-mapping-edit button,#seating-floorplan .sf-picker-card summary{min-height:44px}}
