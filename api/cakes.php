@@ -16,7 +16,8 @@ try {
             $id=cake_number($_GET['detail']);
             try{$g=cake_guest($db,$wid,$id);}catch(CakeError $e){if($e->status!==404)throw $e;$g=null;
                 foreach(cake_rows($db,$wid) as $row)if($row['id']===$id&&$row['archived']){$g=$row;break;}if(!$g)throw $e;}
-            $g=array_intersect_key($g,array_flip(['id','name','relation','table_name','checked_in','checked_in_at','planned_boxes','received_boxes','cake_note','version','archived']));
+            if(!($g['archived']??false)){require_once __DIR__.'/../includes/seat_label.php';$g=seat_label_apply($g,seat_label_lookup($db,$wid));}   // G33：主桌／飯店桌號顯示
+            $g=array_intersect_key($g,array_flip(['id','name','relation','table_name','seat_label','seat_pending','checked_in','checked_in_at','planned_boxes','received_boxes','cake_note','version','archived']));
             jsonOk(['guest'=>$g,'logs'=>cake_history($db,$wid,$id)]);
         }
         if(!(isAdmin()||hasPermission('cakes')))jsonErr('沒有喜餅管理權限',403);

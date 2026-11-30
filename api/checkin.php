@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_lists.php';
 require_once __DIR__ . '/../includes/webpush.php';
 require_once __DIR__ . '/../includes/cakes.php';
+require_once __DIR__ . '/../includes/seat_label.php';
 requireLogin();
 requirePermissionApi('checkin');
 $db  = getDB();
@@ -13,14 +14,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // G10 list: status narrows rows; classified population remains the rate denominator.
     if (isset($_GET['list'])) {
         $options=admin_list_options($db); $filter=admin_list_input($options,false);
-        $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.checked_in,g.checked_in_at,
+        $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.checked_in,g.checked_in_at,g.table_id,g.headcount,g.head_table_count,
             t.name AS table_name, ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version, leaf.types AS leaf_types,leaf.main_id AS leaf_main,top.types AS top_types
             FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id AND t.wedding_id=g.wedding_id
             LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
             LEFT JOIN whos leaf ON leaf.id=g.relation_type_id LEFT JOIN whos top ON top.id=leaf.main_id
             WHERE g.wedding_id=? ORDER BY g.checked_in_at DESC,g.id DESC");
-        $st->execute([$wid]); $rows=[];
+        $st->execute([$wid]); $rows=[]; $slots=seat_label_lookup($db,$wid);
         foreach($st->fetchAll() as $r){
+            $r=seat_label_apply($r,$slots);
             [$r['_side'],$r['_relation']]=admin_list_classify($r);
             unset($r['leaf_types'],$r['leaf_main'],$r['top_types']);$rows[]=$r;
         }
@@ -36,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             WHERE g.wedding_id=? AND g.checked_in=1
             ORDER BY g.checked_in_at DESC");
         $stmt->execute([$wid]);
-        jsonOk($stmt->fetchAll());
+        $slots=seat_label_lookup($db,$wid);
+        jsonOk(array_map(static fn($r)=>seat_label_apply($r,$slots),$stmt->fetchAll()));
     }
     // 統計
     if (isset($_GET['stats'])) {
@@ -55,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $stmt->execute([$wid, $token]);
         $guest = $stmt->fetch();
         if (!$guest) jsonErr('查無此 QR code 對應的賓客資料');
-        jsonOk($guest);
+        jsonOk(seat_label_apply($guest,seat_label_lookup($db,$wid)));
     }
 
     // 搜尋
@@ -66,7 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         WHERE g.wedding_id=? AND (g.name LIKE ? OR g.rsvp_name LIKE ?)
         ORDER BY g.name LIMIT 10");   // N2（2026-10-21）：也搜表單填寫的姓名
     $stmt->execute([$wid, $q, $q]);
-    jsonOk($stmt->fetchAll());
+    $slots=seat_label_lookup($db,$wid);
+    jsonOk(array_map(static fn($r)=>seat_label_apply($r,$slots),$stmt->fetchAll()));
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

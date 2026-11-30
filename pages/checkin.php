@@ -96,6 +96,8 @@ async function api(body) {
 }
 
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// G33：桌次文字（主桌／飯店桌號；仍有人數未排一般桌時加「待分配」）
+function ciSeatText(g){ if (g.seat_label === undefined) return g.table_name || '待分配'; return ((g.seat_label || '') + (g.seat_pending ? (g.seat_label ? '＋' : '') + '待分配' : '')) || '—'; }
 
 async function searchCheckin() {
   if (!document.getElementById('ci-results')) return;
@@ -109,7 +111,7 @@ async function searchCheckin() {
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:0.5px solid #E6DCC8">
         <div>
           <strong style="font-weight:500">${esc(g.name)}</strong>
-          <span style="font-size:12px;color:#8A7D6A;margin-left:8px">${esc(g.table_name||'待分配')}</span>
+          <span style="font-size:12px;color:#8A7D6A;margin-left:8px">${esc(ciSeatText(g))}</span>
         </div>
         ${g.checked_in=='1'
           ? '<span class="badge badge-green">已報到</span>'
@@ -145,7 +147,7 @@ async function searchManual() {
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:0.5px solid #E6DCC8">
         <div>
           <strong style="font-weight:500">${esc(g.name)}</strong>
-          <span style="font-size:12px;color:#8A7D6A;margin-left:8px">${esc(g.table_name||'待分配')}</span>
+          <span style="font-size:12px;color:#8A7D6A;margin-left:8px">${esc(ciSeatText(g))}</span>
         </div>
         ${g.checked_in=='1'
           ? '<span class="badge badge-green">已報到</span>'
@@ -224,7 +226,7 @@ async function onScanSuccess(decodedText) {
     電話：${esc(g.phone || '—')}<br>
     來自：${esc(g.relation || '—')}<br>
     活動類型：${scanEventLabel}<br>
-    桌次：${esc(g.table_name || '待分配')}<br>
+    桌次：${esc(ciSeatText(g))}<br>
     ${CakeUI.scanBox(g)}
     出席人數：${g.headcount || 1} 人<br>
     餐點：${scanMealLabel}<br>
