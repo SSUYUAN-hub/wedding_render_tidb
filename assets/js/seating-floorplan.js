@@ -3,7 +3,7 @@
   'use strict';
   const root = document.getElementById('seating-floorplan');
   if (!root) return;
-  root.innerHTML = `<div class="sf-tools"><div class="sf-tabs" role="group" aria-label="座位檢視"><button type="button" data-view="map" aria-pressed="true">場地圖</button><button type="button" data-view="list" aria-pressed="false">桌次清單</button></div><form class="sf-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" aria-label="搜尋賓客姓名或飯店桌號" placeholder="搜尋姓名或飯店桌號"><button type="submit">搜尋</button></form>${IS_ADMIN ? '<div class="sf-tool-actions"><button type="button" class="sf-tool-btn" data-action="settings">設定桌次對應</button><button type="button" class="sf-tool-btn" id="table-select-toggle-btn" data-action="multi" hidden>多選</button></div>' : ''}</div><div class="sf-status" role="status"></div><div class="sf-results"></div><section class="sf-layout"><div class="sf-venue"><div class="sf-caption"><span>現場桌次配置</span><span>依飯店 I＋II 廳配置圖</span></div><div class="sf-map" aria-label="舞台在上、入口在下、中央為進場走道"><div class="sf-stage">舞　台</div><div class="sf-service">備餐區</div><div class="sf-sound">音控台</div><div class="sf-aisle"><span>進 場 走 道</span></div><div class="sf-table-layer"></div><div class="sf-door">入口</div></div><div class="sf-outside"><span>送客背板</span><span>收禮桌</span></div><div class="sf-legend">米色：已選桌　淡橘：已滿　虛線：尚未對應</div></div><div id="sf-detail-slot"><aside class="sf-panel" aria-label="桌次明細"></aside></div></section><dialog id="sf-detail-dialog" aria-label="桌次賓客清單"><div class="sf-sheet-top"><button class="sf-grip" aria-label="下滑或點選關閉清單"><span></span></button><button class="sf-sheet-close" data-action="close">關閉</button></div><div class="sf-sheet-body"></div></dialog><dialog id="sf-settings" aria-labelledby="sf-settings-title"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub">飯店 1 號是主桌。請明確選擇每個位置對應的系統桌位，同一桌只能放在一個位置。此設定不會移動賓客或改變容量；未對應的桌仍保留於桌次清單。備桌選擇系統桌位後即可使用。</p><div class="sf-mapping-grid"></div><p class="sf-settings-error sf-sub" role="alert"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存</button><button class="btn" data-action="cancel-settings">取消</button></div></dialog>`;
+  root.innerHTML = `<div class="sf-tools"><div class="sf-tabs" role="group" aria-label="座位檢視"><button type="button" data-view="map" aria-pressed="true">場地圖</button><button type="button" data-view="list" aria-pressed="false">桌次清單</button></div><div class="sf-search-wrap"><form class="sf-search" role="search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" aria-label="搜尋賓客姓名或飯店桌號" placeholder="搜尋姓名或飯店桌號" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sf-drop" aria-autocomplete="list"><button type="submit">搜尋</button></form><div class="sf-drop" id="sf-drop" role="listbox" aria-label="搜尋結果" hidden></div></div>${IS_ADMIN ? '<div class="sf-tool-actions"><button type="button" class="sf-tool-btn" data-action="settings">設定桌次對應</button><button type="button" class="sf-tool-btn" id="table-select-toggle-btn" data-action="multi" hidden>多選</button></div>' : ''}</div><div class="sf-status" role="status"></div><section class="sf-layout"><div class="sf-venue"><div class="sf-caption"><span>現場桌次配置</span><span>依飯店 I＋II 廳配置圖</span></div><div class="sf-map" aria-label="舞台在上、入口在下、中央為進場走道"><div class="sf-stage">舞　台</div><div class="sf-service">備餐區</div><div class="sf-sound">音控台</div><div class="sf-aisle"><span>進 場 走 道</span></div><div class="sf-table-layer"></div><div class="sf-door">入口</div></div><div class="sf-outside"><span>送客背板</span><span>收禮桌</span></div><div class="sf-legend">深金：目前選取　橘色虛框：搜尋符合　淡橘：已滿　虛線：尚未對應</div></div><div id="sf-detail-slot"><aside class="sf-panel" aria-label="桌次明細"></aside></div></section><dialog id="sf-detail-dialog" aria-label="桌次賓客清單"><div class="sf-sheet-top"><button class="sf-grip" aria-label="下滑或點選關閉清單"><span></span></button><button class="sf-sheet-close" data-action="close">關閉</button></div><div class="sf-sheet-body"></div></dialog><dialog id="sf-settings" aria-labelledby="sf-settings-title"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub">飯店 1 號是主桌。請明確選擇每個位置對應的系統桌位，同一桌只能放在一個位置。此設定不會移動賓客或改變容量；未對應的桌仍保留於桌次清單。備桌選擇系統桌位後即可使用。</p><div class="sf-mapping-grid"></div><p class="sf-settings-error sf-sub" role="alert"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存</button><button class="btn" data-action="cancel-settings">取消</button></div></dialog>`;
   const $ = s => root.querySelector(s);
   const panel = $('.sf-panel'), dialog = $('#sf-detail-dialog'), settings = $('#sf-settings');
   settings.innerHTML = `<div class="sf-settings-layout"><section class="sf-settings-form" aria-label="設定桌次對應"><header class="sf-settings-header"><h3 id="sf-settings-title">設定桌次對應</h3><p class="sf-sub sf-picker-current" aria-live="polite"></p><label class="sf-picker-search-label">搜尋桌名、關係或賓客姓名<input type="search" class="sf-picker-search" placeholder="輸入桌名、關係或姓名"></label></header><div class="sf-settings-fields" aria-label="系統桌位名單"></div><footer class="sf-settings-footer"><p class="sf-settings-error sf-sub" role="alert"></p><p class="sf-draft-status sf-sub" role="status"></p><div class="sf-actions"><button class="btn btn-primary" data-action="save-settings">儲存全部對應</button><button class="btn" data-action="cancel-settings">取消變更</button></div></footer></section><section class="sf-settings-reference" aria-label="場地桌次參照"><header class="sf-settings-header"><h3>場地桌次排列</h3><p class="sf-sub">點選飯店位置，再從左側名單選擇桌位。主桌固定。</p></header><div class="sf-settings-map"></div></section></div>`;
@@ -27,6 +27,7 @@
   window.addEventListener('resize',syncStickyOffset);
   const mobile = matchMedia('(max-width:1000px)');
   let tables = [], mapping = {}, version = 0, selected = null, view = 'map';
+  let searchHits = new Set();
   let mappingReady = false, detailSeq = 0, searchSeq = 0, returnFocus = null, submitting = false;
   let swipe = null, suppressClick = false;
   let draft = {}, catalog = [], pickerTables = [], activePosition = 2, editingTable = null, editPosition = 2, settingsSeq = 0, settingsLoaded = false;
@@ -86,7 +87,7 @@
       const canFit = !t || fitsPending(t);
       const count=t?effective(t):0;
       const caption=t?`${count}/${Number(t.capacity)}${count>=Number(t.capacity)?' 滿':''}`:slot===22?'未啟用':'未對應';
-      return `<button type="button" class="sf-table ${slot===1?'sf-head':''} ${!t?'sf-unmapped':''} ${t&&count>=Number(t.capacity)?'sf-full':''} ${id&&Number(id)===selected?'sf-selected':''} ${!canFit?'sf-cannot-fit':''}" style="left:${x}%;top:${y}%" data-slot="${slot}" aria-pressed="${Boolean(id&&Number(id)===selected)}" aria-label="${escape(label(slot)+(t?'，'+t.name+'，'+caption:'，'+caption))}" ${!t&&!IS_ADMIN?'disabled':''}><strong>${label(slot)}</strong><small>${caption}</small></button>`;
+      return `<button type="button" class="sf-table ${slot===1?'sf-head':''} ${!t?'sf-unmapped':''} ${t&&count>=Number(t.capacity)?'sf-full':''} ${id&&Number(id)===selected?'sf-selected':''} ${!canFit?'sf-cannot-fit':''} ${id&&searchHits.has(Number(id))?'sf-hit':''}" style="left:${x}%;top:${y}%" data-slot="${slot}" aria-pressed="${Boolean(id&&Number(id)===selected)}" aria-label="${escape(label(slot)+(t?'，'+t.name+'，'+caption:'，'+caption))}" ${!t&&!IS_ADMIN?'disabled':''}><strong>${label(slot)}</strong><small>${caption}</small></button>`;
     }).join('');
     if(mappingReady) {
       const unmapped=tables.filter(t=>!mapped.has(Number(t.id))).length;
@@ -255,25 +256,80 @@
   settings.addEventListener('change',e=>{if(e.target.matches('.sf-edit-position')&&!submitting){editPosition=Number(e.target.value);updateEditSummary();}});
   settings.addEventListener('close',()=>{++settingsSeq;settingsLoaded=false;catalog=[];pickerTables=[];draft={};editingTable=null;$('.sf-settings-fields').replaceChildren();});
   settings.addEventListener('cancel',e=>{if(submitting)e.preventDefault();});
-  $('.sf-search').addEventListener('submit',async e=>{
-    e.preventDefault();const input=$('.sf-search input'),q=input.value.trim(),seq=++searchSeq;
-    $('.sf-results').innerHTML='';if(!q){status('請輸入賓客姓名或飯店桌號。');return;}
-    const match=q.match(/^(?:第)?(\d+)(?:\s*桌)?$/),slot=q==='主桌'?1:q==='備桌'?22:match?Number(match[1]):null;
-    if(slot!==null){const id=slot>=1&&slot<=22?slotId(slot):null;status(id?'':'這個場地位置尚未對應系統桌位。');if(id){input.blur();openTable(id,input);}return;}
-    status('搜尋中…');
-    try{
-      const guests=await request('/wedding/api/seating_floorplan.php?q='+encodeURIComponent(q));if(seq!==searchSeq)return;
-      if(!guests.length){status('查無賓客。');return;}
-      status(guests.length===40?'最多顯示 40 筆，請輸入更完整姓名。':'請選擇賓客的桌位查看。');
-      const head=tables.find(t=>Number(t.is_head_table)===1);
-      guests.forEach(g=>{
-        const ids=[];if(Number(g.head_table_count)>0&&head)ids.push(Number(head.id));
-        if(Number(g.table_id)>0&&Number(g.headcount)-Number(g.head_table_count)>0)ids.push(Number(g.table_id));
-        if(!ids.length){const n=document.createElement('span');n.className='sf-sub';n.textContent=g.name+' · 尚未安排';$('.sf-results').append(n);}
-        ids.forEach(id=>{const t=tableById(id);if(!t)return;const b=document.createElement('button');b.type='button';b.className='btn btn-sm';b.dataset.table=id;b.textContent=g.name+' → '+t.name;$('.sf-results').append(b);});
-      });
-    }catch(_){if(seq===searchSeq)status('搜尋失敗，請稍後再試。');}
+  // G31（2026-11-30）：輸入即查的浮動下拉清單（不推擠版面）；顯示飯店桌號，場地圖同步標示有符合賓客的桌
+  const searchInput=$('.sf-search input'), drop=$('.sf-drop');
+  let searchTimer=null, searchItems=[], searchActive=-1;
+  const slotOfTable=id=>{for(let s=1;s<=22;s++)if(Number(slotId(s))===Number(id))return s;return null;};
+  const tablePill=(id,short)=>{const t=tableById(id);if(!t)return '';const s=slotOfTable(id),head=Number(t.is_head_table)===1;
+    const main=head?'主桌':s?(short?label(s):'飯店 '+label(s)):escape(t.name);
+    return `<button type="button" class="sf-pill${head?' sf-pill-head':''}" data-go="${Number(id)}">${main}${!head&&s&&!short?`<small>${escape(t.name)}</small>`:''}</button>`;};
+  const markText=(text,q)=>{const t=String(text??''),i=t.toLocaleLowerCase().indexOf(q.toLocaleLowerCase());return i<0?escape(t):escape(t.slice(0,i))+'<mark>'+escape(t.slice(i,i+q.length))+'</mark>'+escape(t.slice(i+q.length));};
+  function setHits(ids){searchHits=new Set(ids.map(Number));if(mappingReady)draw();}
+  function closeDrop(){drop.hidden=true;drop.innerHTML='';searchActive=-1;searchInput.setAttribute('aria-expanded','false');if(searchHits.size)setHits([]);}   // G31R1：清單收起即取消搜尋標示，只留選取的桌
+  function openDrop(html){drop.innerHTML=html;drop.hidden=false;searchInput.setAttribute('aria-expanded','true');}
+  function setActive(i){const rows=[...drop.querySelectorAll('.sf-opt[data-first]')];if(!rows.length)return;searchActive=(i+rows.length)%rows.length;rows.forEach((r,k)=>{r.classList.toggle('sf-opt-active',k===searchActive);r.setAttribute('aria-selected',String(k===searchActive));});rows[searchActive].scrollIntoView({block:'nearest'});}
+  // 前往某桌：場地圖檢視開啟桌次明細；桌次清單檢視展開並捲到該桌
+  function goTable(id){
+    closeDrop();searchInput.blur();id=Number(id);
+    if(view==='list'){
+      if(typeof expandedTables!=='undefined'&&!expandedTables.has(id)&&typeof toggleRow==='function')toggleRow(id);
+      const row=document.querySelector(`#seating-list-view .table-row[data-id="${id}"]`)||document.querySelector(`.table-row[data-id="${id}"]`);
+      if(row){row.scrollIntoView({block:'center',behavior:'smooth'});row.classList.add('sf-row-flash');setTimeout(()=>row.classList.remove('sf-row-flash'),1600);}
+      return;
+    }
+    openTable(id,searchInput);
+  }
+  async function runSearch(){
+    const q=searchInput.value.trim(),seq=++searchSeq;
+    if(!q){closeDrop();setHits([]);return;}
+    const m=q.match(/^(?:第)?(\d+)(?:\s*桌)?$/),slot=q==='主桌'?1:q==='備桌'?22:m?Number(m[1]):null;
+    if(slot!==null){
+      const id=slot>=1&&slot<=22?slotId(slot):null,t=tableById(id);
+      setHits(id?[id]:[]);
+      openDrop(t?`<div class="sf-opt sf-opt-jump" role="option" data-first="${Number(id)}"><span class="sf-opt-name">前往 飯店 ${label(slot)}<small>${escape(t.name)} · ${Number(t.guest_count)||0} 組賓客</small></span><span class="sf-pill">${effective(t)}／${Number(t.capacity)} 位</span></div>`:'<div class="sf-drop-empty">這個場地位置尚未對應系統桌位</div>');
+      if(t)setActive(0);return;
+    }
+    if(!drop.innerHTML)openDrop('<div class="sf-drop-empty">搜尋中…</div>');
+    let guests;
+    try{guests=await request('/wedding/api/seating_floorplan.php?q='+encodeURIComponent(q));}catch(_){if(seq===searchSeq)openDrop('<div class="sf-drop-empty">搜尋失敗，請稍後再試</div>');return;}
+    if(seq!==searchSeq)return;
+    const head=tables.find(t=>Number(t.is_head_table)===1),hit=[];
+    searchItems=guests.map(g=>{const ids=[];if(Number(g.head_table_count)>0&&head)ids.push(Number(head.id));
+      if(Number(g.table_id)>0&&Number(g.headcount)-Number(g.head_table_count)>0&&tableById(g.table_id))ids.push(Number(g.table_id));
+      ids.forEach(id=>hit.push(id));return {g,ids};});
+    setHits(hit);
+    if(!searchItems.length){openDrop('<div class="sf-drop-empty">查無賓客</div>');return;}
+    const short=mobile.matches;
+    const meta=guests.length>=40?'超過 40 位，請再輸入更多字':`找到 ${guests.length} 位`;
+    openDrop(`<div class="sf-drop-meta"><span>${meta}</span><span class="sf-drop-keys">↑↓ 選擇・Enter 前往・Esc 關閉</span></div><div class="sf-drop-list">`+searchItems.map(({g,ids})=>{
+      const first=ids.length?ids[ids.length-1]:null;   // 一般桌優先，只在主桌時前往主桌
+      const sub=[g.rsvp_name&&g.rsvp_name!==g.name?'回覆：'+g.rsvp_name:'',g.relation||''].filter(Boolean).join(' · ');
+      return `<div class="sf-opt${first?'':' sf-opt-none'}" role="option" aria-selected="false" ${first?`data-first="${first}"`:''}><span class="sf-opt-name">${markText(g.name,q)}${sub?`<small>${markText(sub,q)}</small>`:''}</span><span class="sf-opt-pills">${ids.length?ids.map(id=>tablePill(id,short)).join(''):'<span class="sf-pill sf-pill-none">尚未安排</span>'}</span></div>`;
+    }).join('')+'</div>');
+  }
+  searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(runSearch,250);});
+  searchInput.addEventListener('focus',()=>{if(searchInput.value.trim()&&drop.hidden)runSearch();});
+  searchInput.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'&&!drop.hidden){e.preventDefault();setActive(searchActive+1);}
+    else if(e.key==='ArrowUp'&&!drop.hidden){e.preventDefault();setActive(searchActive-1);}
+    else if(e.key==='Escape'&&!drop.hidden){e.preventDefault();closeDrop();}
   });
+  $('.sf-search').addEventListener('submit',async e=>{
+    e.preventDefault();clearTimeout(searchTimer);
+    const rows=[...drop.querySelectorAll('.sf-opt[data-first]')];
+    if(!drop.hidden&&rows.length){goTable((rows[searchActive]||rows[0]).dataset.first);return;}
+    if(!searchInput.value.trim()){status('請輸入賓客姓名或飯店桌號。');return;}
+    await runSearch();
+    const r=[...drop.querySelectorAll('.sf-opt[data-first]')];
+    if(r.length===1)goTable(r[0].dataset.first);
+  });
+  drop.addEventListener('mousedown',e=>e.preventDefault());   // 點清單時不讓輸入框先失焦
+  drop.addEventListener('click',e=>{
+    e.stopPropagation();
+    const pill=e.target.closest('[data-go]');if(pill){goTable(pill.dataset.go);return;}
+    const row=e.target.closest('.sf-opt[data-first]');if(row)goTable(row.dataset.first);
+  });
+  document.addEventListener('click',e=>{if(!drop.hidden&&!e.target.closest('.sf-search-wrap'))closeDrop();});
   dialog.addEventListener('close',()=>{if(dialog.open)return;$('#sf-detail-slot').append(panel);if(!document.querySelector('.modal-overlay.open')&&!settings.open)restoreFocus();});
   dialog.addEventListener('cancel',()=>{detailSeq++;});
   dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDetail();}});

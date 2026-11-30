@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if (!is_string($_GET['q'])) jsonErr('搜尋格式不正確');
         $q = trim((string)$_GET['q']);
         if ($q === '' || strlen($q) > 400) jsonOk([]);
-        $st = $db->prepare('SELECT id,name,table_id,head_table_count,headcount FROM guests WHERE wedding_id=? AND (name LIKE ? OR rsvp_name LIKE ?) ORDER BY name,id LIMIT 40');
+        $st = $db->prepare('SELECT id,name,rsvp_name,relation,table_id,head_table_count,headcount FROM guests WHERE wedding_id=? AND (name LIKE ? OR rsvp_name LIKE ?) ORDER BY name,id LIMIT 40');
         $st->execute([$wid, '%' . $q . '%', '%' . $q . '%']);
         jsonOk($st->fetchAll());
     }

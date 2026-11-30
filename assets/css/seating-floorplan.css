@@ -118,7 +118,7 @@
 #seating-floorplan .sf-tabs{display:inline-flex;gap:0;flex-shrink:0;height:38px;border:1px solid #D9C6A5;border-radius:999px;overflow:hidden;background:#fff}
 #seating-floorplan .sf-tabs button{height:100%;min-height:0;margin:0;padding:0 16px;border:0;border-radius:0;background:transparent;color:#5E5448;font-size:14px;cursor:pointer;white-space:nowrap}
 #seating-floorplan .sf-tabs button[aria-pressed=true]{background:var(--sf-gold);color:#fff}
-#seating-floorplan .sf-search{flex:1 1 280px;max-width:460px;min-width:0;height:38px;gap:0;align-items:center;border:1px solid #D9C6A5;border-radius:999px;background:#fff;overflow:hidden}
+#seating-floorplan .sf-search{width:100%;min-width:0;height:38px;gap:0;align-items:center;border:1px solid #D9C6A5;border-radius:999px;background:#fff;overflow:hidden}
 #seating-floorplan .sf-search:focus-within{border-color:var(--sf-gold);box-shadow:0 0 0 3px #95734120}
 #seating-floorplan .sf-search i{padding-left:13px;color:#9C7F52;font-size:16px}
 #seating-floorplan .sf-search input{height:100%;padding:0 10px;border:0;border-radius:0;outline:0;background:transparent}
@@ -127,4 +127,31 @@
 #seating-floorplan .sf-tool-btn{display:inline-flex;align-items:center;height:38px;padding:0 16px;border:1px solid #D9C6A5;border-radius:999px;background:#fff;color:#5E5448;font-size:14px;white-space:nowrap;cursor:pointer}
 #seating-floorplan .sf-tool-btn.active{background:var(--sf-gold);border-color:var(--sf-gold);color:#fff}
 #seating-floorplan .sf-tool-btn[hidden]{display:none}
-@media(max-width:600px){#seating-floorplan .sf-tabs{order:1}#seating-floorplan .sf-tool-actions{order:2}#seating-floorplan .sf-search{order:3;flex-basis:100%;max-width:none}#seating-floorplan .sf-search input{font-size:16px}}
+@media(max-width:600px){#seating-floorplan .sf-tabs{order:1}#seating-floorplan .sf-tool-actions{order:2}#seating-floorplan .sf-search-wrap{order:3;flex-basis:100%;max-width:none}#seating-floorplan .sf-search input{font-size:16px}}
+/* G31：輸入即查的浮動下拉清單 */
+#seating-floorplan .sf-search-wrap{position:relative;flex:1 1 280px;max-width:460px;min-width:0}
+#seating-floorplan .sf-drop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:40;background:#fff;border:1px solid #D9C6A5;border-radius:12px;box-shadow:0 10px 28px #3d362e26;overflow:hidden}
+#seating-floorplan .sf-drop[hidden]{display:none}
+#seating-floorplan .sf-drop-meta{display:flex;justify-content:space-between;gap:8px;padding:8px 14px;border-bottom:1px solid #EFE6D6;font-size:12px;color:#8A7D6A}
+#seating-floorplan .sf-drop-list{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+#seating-floorplan .sf-drop-empty{padding:14px;font-size:13px;color:#8A7D6A}
+#seating-floorplan .sf-opt{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid #F3ECDF;font-size:14px;cursor:pointer}
+#seating-floorplan .sf-opt:last-child{border-bottom:0}
+#seating-floorplan .sf-opt:hover,#seating-floorplan .sf-opt-active{background:#F7F0E3}
+#seating-floorplan .sf-opt-none{cursor:default;color:#8A7D6A}
+#seating-floorplan .sf-opt-none:hover{background:transparent}
+#seating-floorplan .sf-opt-jump{font-weight:600;color:#7A6340;background:#FBF6EC}
+#seating-floorplan .sf-opt-name{flex:1;min-width:0;overflow-wrap:anywhere}
+#seating-floorplan .sf-opt-name small{display:block;font-size:11.5px;font-weight:400;color:#8A7D6A}
+#seating-floorplan .sf-opt mark{background:#F6E2B8;color:inherit;border-radius:2px;padding:0 1px}
+#seating-floorplan .sf-opt-pills{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;max-width:58%}
+#seating-floorplan .sf-pill{border:0;font:inherit;white-space:nowrap;font-size:12px;border-radius:999px;padding:3px 10px;background:#F3E9D4;color:#7A6340;cursor:pointer}
+#seating-floorplan .sf-pill small{font-size:11px;opacity:.8;margin-left:4px}
+#seating-floorplan .sf-pill-head{background:#957341;color:#fff}
+#seating-floorplan .sf-pill-none{background:#EFEAE2;color:#8A7D6A;cursor:default}
+/* G31R1：搜尋符合＝橘色虛框（不填色）；目前選取＝深金底白字，兩者明顯區分 */
+#seating-floorplan .sf-table.sf-hit{border:2px dashed #C98B5A;box-shadow:none}
+#seating-floorplan .sf-settings-map .sf-table.sf-selected,#seating-floorplan .sf-map .sf-table.sf-selected{background:#957341;border:2px solid #6F542B;color:#fff;box-shadow:0 0 0 4px #95734133}
+#seating-floorplan .sf-table.sf-selected strong,#seating-floorplan .sf-table.sf-selected small{color:#fff}
+#seating-floorplan .table-row.sf-row-flash{box-shadow:0 0 0 3px #C98B5A80;border-radius:10px;transition:box-shadow .3s}
+@media(max-width:600px){#seating-floorplan .sf-drop-list{max-height:46vh}#seating-floorplan .sf-drop-keys{display:none}#seating-floorplan .sf-opt-pills{max-width:50%}}
