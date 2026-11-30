@@ -80,7 +80,7 @@ require_once __DIR__ . '/../includes/layout.php';
   </div>
   <style>.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:768px){.seat-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seat-stats .stat-card{padding:12px 8px;min-width:0}}</style>
 
-  <link rel="stylesheet" href="/wedding/assets/css/seating-floorplan.css?v=g31r1">
+  <link rel="stylesheet" href="/wedding/assets/css/seating-floorplan.css?v=g32">
   <div id="seating-floorplan" aria-label="現場桌次圖"></div>
   <div id="seating-list-view" hidden>
     <div id="head-table-slot"></div>
@@ -1259,6 +1259,6 @@ loadPendingGuest();
 initPushNotify();
 loadNeedSeatList();
 </script>
-<script src="/wedding/assets/js/seating-floorplan.js?v=g31r1"></script>
+<script src="/wedding/assets/js/seating-floorplan.js?v=g32"></script>
 </div></div>
 </body></html>

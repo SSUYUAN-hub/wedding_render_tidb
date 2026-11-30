@@ -47,12 +47,17 @@
 #seating-floorplan .sf-sheet-top{display:none}
 #seating-floorplan dialog{color:#3d362e;background:#fff;border:0;padding:0}
 #seating-floorplan dialog::backdrop{background:#28201570}
-#seating-floorplan #sf-detail-dialog{width:min(100%,600px);max-width:100%;max-height:78dvh;margin:auto auto 0;border-radius:20px 20px 0 0;overflow:hidden}
+#seating-floorplan #sf-detail-dialog{width:min(100%,600px);max-width:100%;max-height:78dvh;min-height:min(52dvh,420px);margin:auto auto 0;border-radius:20px 20px 0 0;overflow:hidden}
 #seating-floorplan #sf-detail-dialog[open]{display:flex;flex-direction:column;animation:sf-slide-up .24s ease-out}
 #seating-floorplan #sf-detail-dialog .sf-sheet-top{display:flex;justify-content:center;align-items:center;position:relative;min-height:44px;flex-shrink:0;border-bottom:1px solid var(--sf-line)}
 #seating-floorplan .sf-grip{border:0;background:transparent;width:100px;height:44px;display:grid;place-items:center;touch-action:none}
 #seating-floorplan .sf-grip span{width:36px;height:4px;background:var(--sf-line);border-radius:8px}
-#seating-floorplan .sf-sheet-close{position:absolute;right:8px;top:0;height:44px;padding:0 12px;border:0;background:transparent;color:#74695c;font-size:13px}
+#seating-floorplan .sf-sheet-close{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:34px;height:34px;padding:0;border:0;border-radius:50%;background:#F3E9D4;color:#7A6340;font-size:18px;line-height:1;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#seating-floorplan .sf-sheet-close:active{background:#E9DCC2}
+/* G32：觸控開啟時不顯示預設方形焦點框，只在鍵盤操作時顯示圓形焦點環 */
+#seating-floorplan .sf-sheet-close:focus,#seating-floorplan .sf-grip:focus{outline:none}
+#seating-floorplan .sf-sheet-close:focus-visible{box-shadow:0 0 0 3px #95734166}
+#seating-floorplan .sf-grip:focus-visible span{background:var(--sf-gold)}
 #seating-floorplan #sf-detail-dialog .sf-sheet-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:16px 20px max(20px,env(safe-area-inset-bottom))}
 #seating-floorplan #sf-detail-dialog .sf-panel{border:0;padding:0;border-radius:0}
 #seating-floorplan #sf-settings{position:fixed;inset:0;margin:auto;width:min(1440px,92vw);height:calc(100dvh - 24px);max-width:none;max-height:none;border:0;border-radius:0;padding:0;overflow:hidden;background:transparent}
