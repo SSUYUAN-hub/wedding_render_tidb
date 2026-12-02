@@ -12,6 +12,15 @@ session_write_close();
 $db  = getDB();
 $wid = currentWeddingId();
 
+// G35（2026-12-02 使用者同意）：輸出選項（網址參數 1／0）。未帶參數時維持原本的完整版（含賓客名單）。
+// guests=0 時完全不輸出任何賓客姓名（給飯店用）：不分組姓名、不列嬰兒椅姓名、不列尚未安排名單。
+function smp_opt(string $k, bool $def): bool { return isset($_GET[$k]) && is_string($_GET[$k]) ? $_GET[$k] === '1' : $def; }
+$optName   = smp_opt('name', true);
+$optCount  = smp_opt('count', true);
+$optVeg    = smp_opt('veg', false);
+$optBaby   = smp_opt('baby', true);
+$optGuests = smp_opt('guests', true);
+
 function sp_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
 $w = $db->prepare('SELECT * FROM weddings WHERE id = ?');
@@ -22,7 +31,7 @@ $wedding = $w->fetch() ?: [];
 $sides = [];
 foreach (admin_list_options($db) as $opt) $sides[$opt['id']] = $opt['label'];
 
-$guestSql = "SELECT g.id, g.name, g.relation_type_id, g.headcount, g.head_table_count, g.table_id, g.baby_seat, g.baby_seat_count,
+$guestSql = "SELECT g.id, g.name, g.relation_type_id, g.headcount, g.head_table_count, g.table_id, g.baby_seat, g.baby_seat_count, g.meal_pref, g.veg_count,
         leaf.types AS leaf_types, leaf.main_id AS leaf_main, top.types AS top_types
     FROM guests g LEFT JOIN whos leaf ON leaf.id = g.relation_type_id LEFT JOIN whos top ON top.id = leaf.main_id
     WHERE g.wedding_id = ? AND %s ORDER BY g.name, g.id";
@@ -53,25 +62,32 @@ foreach ($tables->fetchAll() as $t) {
         $rows = sp_guests($db, $guestSql, 'g.head_table_count > 0', [$wid]);
         $groups = sp_group($rows, $sides, static fn($r) => (int)$r['head_table_count']);
         $filled = 2 + array_sum(array_map(static fn($r) => (int)$r['head_table_count'], $rows));
+        $veg = 0;   // 素食：全素＝在主桌的人數；葷素混合＝素食人數先算在一般桌，剩下的才算主桌
+        foreach ($rows as $r) { $hd = (int)$r['head_table_count']; $st = max(0, (int)$r['headcount'] - $hd);
+            if ($r['meal_pref'] === 'vegetarian') $veg += $hd; elseif ($r['meal_pref'] === 'mixed') $veg += min($hd, max(0, (int)$r['veg_count'] - $st)); }
+        if (!$optGuests) $groups = [];
         $couple = trim((string)($wedding['groom'] ?? '')) . '、' . trim((string)($wedding['bride'] ?? ''));
-        $cards[(int)$t['id']] = ['head' => true, 'name' => $t['name'], 'filled' => $filled, 'capacity' => (int)$t['capacity'], 'couple' => $couple, 'groups' => $groups, 'baby' => []];
+        $cards[(int)$t['id']] = ['head' => true, 'name' => $t['name'], 'filled' => $filled, 'capacity' => (int)$t['capacity'], 'couple' => $couple, 'groups' => $groups, 'baby' => [], 'veg' => $veg, 'babyCount' => 0];
         continue;
     }
     $rows = sp_guests($db, $guestSql, 'g.table_id = ?', [$wid, (int)$t['id']]);
     $groups = sp_group($rows, $sides, static fn($r) => (int)$r['headcount'] - (int)$r['head_table_count']);
-    $filled = 0; $babySeats = 0; $baby = [];
+    $filled = 0; $babySeats = 0; $baby = []; $veg = 0;
     foreach ($rows as $r) {
         $filled += (int)$r['headcount'] - (int)$r['head_table_count'];
+        $st = max(0, (int)$r['headcount'] - (int)$r['head_table_count']);
+        if ($r['meal_pref'] === 'vegetarian') $veg += $st; elseif ($r['meal_pref'] === 'mixed') $veg += min($st, max(0, (int)$r['veg_count']));
         if ((int)$r['baby_seat'] === 1) {
             $babySeats += (int)$r['baby_seat_count'];
             $baby[] = $r['name'] . ' ' . (int)$r['baby_seat_count'] . ' 張';
         }
     }
     $cards[(int)$t['id']] = ['head' => false, 'name' => $t['name'], 'filled' => max(0, $filled + babySeatPenalty($babySeats)), 'capacity' => (int)$t['capacity'],
-                'couple' => null, 'groups' => $groups, 'baby' => $babySeats > 0 ? [$babySeats, $baby] : []];
+                'couple' => null, 'groups' => $optGuests ? $groups : [], 'baby' => $babySeats > 0 ? [$babySeats, $optGuests ? $baby : []] : [],
+                'veg' => $veg, 'babyCount' => $babySeats];
 }
 
-$unRows = sp_guests($db, $guestSql, "g.rsvp_status = 'confirmed' AND g.table_id IS NULL AND (g.headcount - g.head_table_count) > 0", [$wid]);
+$unRows = $optGuests ? sp_guests($db, $guestSql, "g.rsvp_status = 'confirmed' AND g.table_id IS NULL AND (g.headcount - g.head_table_count) > 0", [$wid]) : [];
 $unassigned = sp_group($unRows, $sides, static fn($r) => (int)$r['headcount'] - (int)$r['head_table_count']);
 
 
@@ -126,7 +142,12 @@ foreach ($unassigned as $side => $list) {
 }
 if ($col) $unCols[] = $col;
 $unPages = $unCols ? array_chunk($unCols, 2) : [[]];
-$total = count($mapPages) + count($unPages);
+// G35：不含賓客名單時，改為「場地圖＋桌次對照表」：第一頁 26 列（兩欄），之後每頁 80 列
+$hotelRows = [];
+foreach ($slotTable as $slot => $id) $hotelRows[] = [smp_label($slot), $cards[$id]];
+foreach ($cards as $id => $c) if (!isset($usedIds[$id])) $hotelRows[] = ['未對應', $c];
+$hotelPages = $hotelRows ? array_merge([array_slice($hotelRows, 0, 26)], array_chunk(array_slice($hotelRows, 26), 80)) : [[]];
+$total = $optGuests ? count($mapPages) + count($unPages) : count($hotelPages);
 
 $title = wedding_site_title($wedding);
 $date  = !empty($wedding['wedding_date']) ? date('Y/m/d', strtotime($wedding['wedding_date'])) : '';
@@ -140,14 +161,23 @@ function sp_header(string $main, string $sub, string $now, int $no, int $total, 
     return '<header class="sp-head"><div><div class="sp-title">' . sp_h($main) . '</div><div class="sp-sub">' . sp_h($sub) . '</div></div>'
          . '<div class="sp-meta">' . ($extra !== '' ? '<div class="sp-this">' . sp_h($extra) . '</div>' : '') . '<div>輸出時間 ' . sp_h($now) . '</div><div>第 ' . $no . ' 頁／共 ' . $total . ' 頁</div></div></header>';
 }
-function smp_map(array $slotTable, array $cards, array $hlSlots): string {
-    $out = '<div class="vmap"><div class="v-stage">舞　台</div><div class="v-service">備餐區</div><div class="v-aisle"><span>進場走道</span></div><div class="v-door">入口</div>';
+function smp_meta(array $c, array $o): string {
+    $m = [];
+    if ($o['count']) $m[] = (int)$c['filled'] . '/' . (int)$c['capacity'] . ' 位';
+    if ($o['veg'] && (int)$c['veg'] > 0) $m[] = '素' . (int)$c['veg'];
+    if ($o['baby'] && (int)$c['babyCount'] > 0) $m[] = '嬰' . (int)$c['babyCount'];
+    return implode(' · ', $m);
+}
+function smp_map(array $slotTable, array $cards, array $hlSlots, array $o = ['name' => true, 'count' => false, 'veg' => false, 'baby' => false], bool $big = false): string {
+    $out = '<div class="vmap' . ($big ? ' vmap-big' : '') . '"><div class="v-stage">舞　台</div><div class="v-service">備餐區</div><div class="v-aisle"><span>進場走道</span></div><div class="v-door">入口</div>';
     for ($slot = 1; $slot <= 22; $slot++) {
         [$x, $y] = smp_pos($slot);
         $id = $slotTable[$slot] ?? null;
         $cls = 'vt' . ($id === null ? ' vt-empty' : '') . (in_array($slot, $hlSlots, true) ? ' vt-hl' : ($hlSlots ? ' vt-dim' : ''));
-        $out .= '<div class="' . $cls . '" style="left:' . $x . '%;top:' . $y . '%"><b>' . sp_h(smp_label($slot)) . '</b><small>'
-              . sp_h($id !== null ? (string)$cards[$id]['name'] : '未對應') . '</small></div>';
+        $sub = $id === null ? '未對應' : ($o['name'] ? (string)$cards[$id]['name'] : '');
+        $meta = $id !== null ? smp_meta($cards[$id], $o) : '';
+        $out .= '<div class="' . $cls . '" style="left:' . $x . '%;top:' . $y . '%"><b>' . sp_h(smp_label($slot)) . '</b>'
+              . ($sub !== '' ? '<small>' . sp_h($sub) . '</small>' : '') . ($meta !== '' ? '<em>' . sp_h($meta) . '</em>' : '') . '</div>';
     }
     return $out . '</div>';
 }
@@ -221,16 +251,55 @@ html, body { margin: 0; background: #E9E4DA; color: #2E2924; font-family: 'PingF
 .mcard .note { min-height: 6mm; font-size: 9pt; }
 .no { flex-shrink: 0; width: 6mm; height: 6mm; border-radius: 50%; background: #C98B5A; color: #fff; display: grid; place-items: center; font-size: 8.5pt; font-weight: 600; }
 .mnote { font-size: 10pt; color: #5E5448; }
+.vt em { font-style: normal; font-size: 6.5pt; color: #5E5448; white-space: nowrap; }
+.vt-hl em { color: #fff; }
+.vmap-big { height: 128mm; }
+.vmap-big .vt { height: 11.5%; width: 18.5%; }
+.vmap-big .vt b { font-size: 10pt; }
+.vmap-big .vt small { font-size: 7.5pt; color: #3D362E; }
+.vmap-big .vt em { font-size: 7pt; }
+.htables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5mm; align-items: start; }
+.htable { width: 100%; border-collapse: collapse; font-size: 9.5pt; table-layout: fixed; }
+.htable th, .htable td { border-bottom: 0.3mm solid #E6DCC8; padding: 1mm 1.5mm; text-align: center; overflow-wrap: anywhere; }
+.htable th { background: #F4EDDF; font-weight: 600; font-size: 9pt; }
+.htable th:first-child, .htable td:first-child { width: 15mm; white-space: nowrap; }
+.htable .l { text-align: left; }
+.htotal { margin-top: auto; text-align: right; font-size: 11pt; font-weight: 600; border-top: 0.45mm solid #9C7F52; padding-top: 2.5mm; }
+.ctag { display: inline-block; margin-right: 1.5mm; padding: 0.2mm 1.6mm; border-radius: 2mm; background: #F3E9D4; color: #7A6340; font-size: 9pt; }
 </style>
 </head>
 <body>
 <div class="sp-bar"><button type="button" onclick="window.print()">列印／另存 PDF</button><button type="button" class="ghost" onclick="window.close()">關閉</button></div>
+<?php $opts = ['name' => $optName, 'count' => $optCount, 'veg' => $optVeg, 'baby' => $optBaby]; ?>
+<?php if (!$optGuests): ?>
+<?php $sumFilled = 0; $sumVeg = 0; $sumBaby = 0; foreach ($hotelRows as [, $c]) { $sumFilled += (int)$c['filled']; $sumVeg += (int)$c['veg']; $sumBaby += (int)$c['babyCount']; } ?>
+<?php foreach ($hotelPages as $i => $rowsOnPage): ?>
+<section class="sheet">
+  <?= sp_header($title . '　場地桌次配置', trim($date . '　' . $venue), $now, $i + 1, $total) ?>
+  <?php if ($i === 0): ?><?= smp_map($slotTable, $cards, [], $opts, true) ?><?php endif; ?>
+  <?php if ($rowsOnPage): ?>
+  <div class="htables">
+  <?php foreach (array_chunk($rowsOnPage, (int)ceil(count($rowsOnPage) / 2)) as $half): ?>
+    <table class="htable"><thead><tr><th>桌號</th><?php if ($optName): ?><th class="l">桌名</th><?php endif; ?><?php if ($optCount): ?><th>人數</th><?php endif; ?><?php if ($optVeg): ?><th>素食</th><?php endif; ?><?php if ($optBaby): ?><th>嬰兒椅</th><?php endif; ?></tr></thead><tbody>
+    <?php foreach ($half as [$lab, $c]): ?>
+      <tr><td><?= sp_h($lab) ?></td><?php if ($optName): ?><td class="l"><?= sp_h((string)$c['name']) ?></td><?php endif; ?><?php if ($optCount): ?><td><?= (int)$c['filled'] ?>／<?= (int)$c['capacity'] ?></td><?php endif; ?><?php if ($optVeg): ?><td><?= (int)$c['veg'] ?: '—' ?></td><?php endif; ?><?php if ($optBaby): ?><td><?= (int)$c['babyCount'] ?: '—' ?></td><?php endif; ?></tr>
+    <?php endforeach; ?>
+    </tbody></table>
+  <?php endforeach; ?>
+  </div>
+  <?php else: ?><div class="empty">尚未設定任何桌次。</div><?php endif; ?>
+  <?php if ($i === count($hotelPages) - 1): ?>
+  <div class="htotal">合計　<?= count($hotelRows) ?> 桌<?php if ($optCount): ?>　｜　人數 <?= $sumFilled ?> 位<?php endif; ?><?php if ($optVeg): ?>　｜　素食 <?= $sumVeg ?> 位<?php endif; ?><?php if ($optBaby): ?>　｜　嬰兒座椅 <?= $sumBaby ?> 張<?php endif; ?></div>
+  <?php endif; ?>
+</section>
+<?php endforeach; ?>
+<?php else: ?>
 <?php foreach ($mapPages as $i => $pg): ?>
 <?php $hl = $pg['mapped'] ? array_map(static fn($it) => $it[0], $pg['items']) : []; ?>
 <section class="sheet">
   <?= sp_header($title . '　場地圖桌次', trim($date . '　' . $venue), $now, $i + 1, $total,
         $pg['mapped'] ? ($hl ? '本頁：' . implode('、', array_map('smp_label', $hl)) : '') : '本頁：未放上場地圖的桌次') ?>
-  <?= smp_map($slotTable, $cards, $hl) ?>
+  <?= smp_map($slotTable, $cards, $hl, ['name' => $optName, 'count' => false, 'veg' => false, 'baby' => false]) ?>
   <?php if ($pg['mapped']): ?>
   <div class="legend"><span><i></i>本頁桌次</span><span><i class="o"></i>其他桌次</span></div>
   <?php else: ?>
@@ -242,7 +311,7 @@ html, body { margin: 0; background: #E9E4DA; color: #2E2924; font-family: 'PingF
   <div class="mgrid">
   <?php foreach ($pg['items'] as [$slot, $c]): ?>
     <div class="card mcard">
-      <div class="card-top"><div class="card-name"><?php if ($slot !== null): ?><span class="no"><?= sp_h(smp_badge($slot)) ?></span><?= sp_h(smp_label($slot)) ?><?php endif; ?><?php if ($slot === null || preg_replace('/\s+/u', '', (string)$c['name']) !== preg_replace('/\s+/u', '', smp_label($slot))): ?><?= $slot !== null ? '　' : '' ?><?= sp_h($c['name']) ?><?php endif; ?></div><div class="card-cnt"><?= (int)$c['filled'] ?>／<?= (int)$c['capacity'] ?> 位</div></div>
+      <div class="card-top"><div class="card-name"><?php if ($slot !== null): ?><span class="no"><?= sp_h(smp_badge($slot)) ?></span><?= sp_h(smp_label($slot)) ?><?php endif; ?><?php if ($optName && ($slot === null || preg_replace('/\s+/u', '', (string)$c['name']) !== preg_replace('/\s+/u', '', smp_label($slot)))): ?><?= $slot !== null ? '　' : '' ?><?= sp_h($c['name']) ?><?php endif; ?></div><div class="card-cnt"><?php if ($optVeg && (int)$c['veg'] > 0): ?><span class="ctag">素 <?= (int)$c['veg'] ?></span><?php endif; ?><?php if ($optBaby && (int)$c['babyCount'] > 0): ?><span class="ctag">嬰 <?= (int)$c['babyCount'] ?></span><?php endif; ?><?php if ($optCount): ?><?= (int)$c['filled'] ?>／<?= (int)$c['capacity'] ?> 位<?php endif; ?></div></div>
       <div class="mbody">
       <?php if ($c['couple'] !== null): ?>
       <div class="row"><span>新郎新娘　<?= sp_h($c['couple']) ?></span><span>2 位</span></div>
@@ -255,7 +324,7 @@ html, body { margin: 0; background: #E9E4DA; color: #2E2924; font-family: 'PingF
       <?php endforeach; ?>
       <?php if (!$c['groups'] && $c['couple'] === null): ?><div class="row"><span>此桌尚無賓客</span><span></span></div><?php endif; ?>
       </div>
-      <div class="note">備註：<?php if ($c['baby']): ?>嬰兒座椅 <?= (int)$c['baby'][0] ?> 張（<?= sp_h(implode('、', $c['baby'][1])) ?>）<?php endif; ?></div>
+      <div class="note">備註：<?php if ($optBaby && $c['baby']): ?>嬰兒座椅 <?= (int)$c['baby'][0] ?> 張（<?= sp_h(implode('、', $c['baby'][1])) ?>）<?php endif; ?></div>
     </div>
   <?php endforeach; ?>
   </div>
@@ -284,6 +353,7 @@ html, body { margin: 0; background: #E9E4DA; color: #2E2924; font-family: 'PingF
   <?php endif; ?>
 </section>
 <?php endforeach; ?>
+<?php endif; ?>
 <script>
 // 名單過長時逐步縮小該桌字級，讓整桌留在同一張卡片內（不跨頁）
 function fitCards() {

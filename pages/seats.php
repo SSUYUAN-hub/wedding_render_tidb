@@ -15,7 +15,7 @@ require_once __DIR__ . '/../includes/layout.php';
   <h2>座位安排</h2>
   <div class="topbar-actions">
     <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print.php', '_blank')"><i class="ti ti-printer"></i> 輸出總表</button>
-    <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print_map.php', '_blank')"><i class="ti ti-map"></i> 輸出場地圖</button>
+    <button class="select-toggle" type="button" onclick="openMapExport()"><i class="ti ti-map"></i> 輸出場地圖</button>
     <?php if (isAdmin()): ?>
     <button class="btn btn-primary" onclick="openAddTableModal()"><i class="ti ti-plus"></i> 新增桌位</button>
     <?php endif; ?>
@@ -103,6 +103,36 @@ require_once __DIR__ . '/../includes/layout.php';
     </div>
   </div>
 </div>
+
+<!-- G35：輸出場地圖選項 -->
+<div class="modal-overlay" id="modal-map-export">
+  <div class="modal" style="width:460px">
+    <h3>輸出場地圖</h3>
+    <p style="font-size:12.5px;color:#74695C;margin:-8px 0 12px">選擇這份 PDF 要顯示的內容</p>
+    <div class="mx-presets" role="group" aria-label="快速選項">
+      <button type="button" class="mx-preset" data-preset="hotel" onclick="mapExportPreset('hotel')">給飯店（不含賓客）</button>
+      <button type="button" class="mx-preset" data-preset="full" onclick="mapExportPreset('full')">完整版（含賓客名單）</button>
+    </div>
+    <label class="mx-opt"><input type="checkbox" checked disabled><span>飯店桌號與場地配置<small>固定顯示</small></span></label>
+    <label class="mx-opt"><input type="checkbox" id="mx-name" onchange="mapExportSync()"><span>桌名<small>系統內的桌位名稱，例如「男方-新郎-朋友1桌」</small></span></label>
+    <label class="mx-opt"><input type="checkbox" id="mx-count" onchange="mapExportSync()"><span>人數（已安排／容量）</span></label>
+    <label class="mx-opt"><input type="checkbox" id="mx-veg" onchange="mapExportSync()"><span>素食人數</span></label>
+    <label class="mx-opt"><input type="checkbox" id="mx-baby" onchange="mapExportSync()"><span>嬰兒座椅數</span></label>
+    <label class="mx-opt"><input type="checkbox" id="mx-guests" onchange="mapExportSync()"><span>賓客名單<small>不勾選時，PDF 內不會出現任何賓客姓名</small></span></label>
+    <div class="modal-footer">
+      <button class="btn" type="button" onclick="closeModal('modal-map-export')">取消</button>
+      <button class="btn btn-primary" type="button" onclick="doMapExport()">輸出</button>
+    </div>
+  </div>
+</div>
+<style>
+.mx-presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.mx-preset{border:1px solid #D9C6A5;border-radius:999px;background:#fff;color:#5E5448;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+.mx-preset.on{background:#957341;border-color:#957341;color:#fff}
+.mx-opt{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:.5px solid #EFE6D6;font-size:14px;cursor:pointer}
+.mx-opt input{width:18px;height:18px;margin:1px 0 0;accent-color:#957341;flex-shrink:0}
+.mx-opt small{display:block;font-size:12px;color:#8A7D6A;margin-top:2px}
+</style>
 
 <!-- 修改桌位名稱 Modal -->
 <div class="modal-overlay" id="modal-rename-table">
@@ -946,6 +976,33 @@ async function as2Confirm(){
 let renamingTableId = null;
 let headTableTargetId   = null; // 目前在哪一桌展開「指定主桌賓客」搜尋視窗
 let headTableEditGuestId = null; // 目前在調整哪位賓客的主桌人數
+
+// ---- G35：輸出場地圖選項（記住上次勾選）----
+const MX_KEYS = ['name','count','veg','baby','guests'];
+const MX_PRESETS = { hotel: {name:1,count:1,veg:1,baby:1,guests:0}, full: {name:1,count:1,veg:0,baby:1,guests:1} };
+function mapExportSet(v) { MX_KEYS.forEach(k => { document.getElementById('mx-' + k).checked = !!v[k]; }); mapExportSync(); }
+function mapExportGet() { const v = {}; MX_KEYS.forEach(k => { v[k] = document.getElementById('mx-' + k).checked ? 1 : 0; }); return v; }
+function mapExportSync() {
+  const v = mapExportGet();
+  document.querySelectorAll('.mx-preset').forEach(b => {
+    const p = MX_PRESETS[b.dataset.preset];
+    b.classList.toggle('on', MX_KEYS.every(k => !!p[k] === !!v[k]));
+  });
+}
+function mapExportPreset(name) { mapExportSet(MX_PRESETS[name]); }
+function openMapExport() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('wedding.mapExport') || 'null'); } catch (e) { saved = null; }
+  mapExportSet(saved && typeof saved === 'object' ? saved : MX_PRESETS.hotel);
+  openModal('modal-map-export');
+}
+function doMapExport() {
+  const v = mapExportGet();
+  try { localStorage.setItem('wedding.mapExport', JSON.stringify(v)); } catch (e) {}
+  const q = MX_KEYS.map(k => k + '=' + v[k]).join('&');
+  window.open('/wedding/pages/seats_print_map.php?' + q, '_blank');
+  closeModal('modal-map-export');
+}
 
 function openRenameTable(id, name, capacity) {
   renamingTableId = id;
