@@ -160,3 +160,8 @@
 #seating-floorplan .sf-table.sf-selected strong,#seating-floorplan .sf-table.sf-selected small{color:#fff}
 #seating-floorplan .table-row.sf-row-flash{box-shadow:0 0 0 3px #C98B5A80;border-radius:10px;transition:box-shadow .3s}
 @media(max-width:600px){#seating-floorplan .sf-drop-list{max-height:46vh}#seating-floorplan .sf-drop-keys{display:none}#seating-floorplan .sf-opt-pills{max-width:50%}}
+/* G34：明細標題旁的修改桌位按鈕 */
+#seating-floorplan .sf-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#seating-floorplan .sf-panel-head h3{margin:0 0 5px}
+#seating-floorplan .sf-edit-table{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border:1px solid #D9C6A5;border-radius:999px;background:#fff;color:#7A6340;font:inherit;font-size:13px;cursor:pointer;flex-shrink:0}
+#seating-floorplan .sf-edit-table:hover{background:#F7F0E3}

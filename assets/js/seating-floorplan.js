@@ -28,6 +28,7 @@
   const mobile = matchMedia('(max-width:1000px)');
   let tables = [], mapping = {}, version = 0, selected = null, view = 'map';
   let searchHits = new Set();
+  let reopenAfterEdit = null;
   let mappingReady = false, detailSeq = 0, searchSeq = 0, returnFocus = null, submitting = false;
   let swipe = null, suppressClick = false;
   let draft = {}, catalog = [], pickerTables = [], activePosition = 2, editingTable = null, editPosition = 2, settingsSeq = 0, settingsLoaded = false;
@@ -119,7 +120,7 @@
     const title=Array.from({length:22},(_,i)=>i+1).find(s=>slotId(s)===id);
     const hadFocus=panel.contains(document.activeElement);
     const bodyScroll=$('.sf-sheet-body').scrollTop;
-    panel.innerHTML=`<h3>${title?label(title):escape(t.name)}</h3><div class="sf-sub">${escape(t.name)}${title?'':' · 尚未對應場地圖'}</div><div class="sf-load"><strong>${effective(t)}</strong><span>／${Number(t.capacity)} 位</span></div><div class="sf-sub">${head?'含新郎新娘固定座位':`嬰兒座椅 ${Number(t.baby_seats)} 張 · 可用 ${Math.max(0,Number(t.capacity)-effective(t))} 位`}</div><div class="sf-guest-list" aria-live="polite">讀取名單中…</div><div class="sf-actions">${(!head||IS_ADMIN)?`<button class="btn btn-primary" data-action="assign">${pendingGuest&&!head?'安排目前賓客':head?'指定主桌賓客':'加入賓客'}</button>`:''}</div>`;
+    panel.innerHTML=`<div class="sf-panel-head"><h3>${title?label(title):escape(t.name)}</h3>${IS_ADMIN&&typeof openRenameTable==='function'?'<button type="button" class="sf-edit-table" data-action="edit-table" aria-label="修改桌名與容量"><i class="ti ti-pencil" aria-hidden="true"></i>修改</button>':''}</div><div class="sf-sub">${escape(t.name)}${title?'':' · 尚未對應場地圖'}</div><div class="sf-load"><strong>${effective(t)}</strong><span>／${Number(t.capacity)} 位</span></div><div class="sf-sub">${head?'含新郎新娘固定座位':`嬰兒座椅 ${Number(t.baby_seats)} 張 · 可用 ${Math.max(0,Number(t.capacity)-effective(t))} 位`}</div><div class="sf-guest-list" aria-live="polite">讀取名單中…</div><div class="sf-actions">${(!head||IS_ADMIN)?`<button class="btn btn-primary" data-action="assign">${pendingGuest&&!head?'安排目前賓客':head?'指定主桌賓客':'加入賓客'}</button>`:''}</div>`;
     if(!fitsPending(t)){const b=panel.querySelector('[data-action="assign"]');if(b){b.disabled=true;b.textContent='座位不足，無法安排目前賓客';}}
     // G32：先用座位頁已預載的名單立即顯示（避免手機底部清單開啟後才長高造成跳動），再向伺服器更新
     const renderGuests=guests=>{panel.querySelector('.sf-guest-list').innerHTML=(head?'<div class="sf-guest">新郎、新娘 · 固定 2 位</div>':'')+(guests.length?guests.map(g=>`<div class="sf-guest"><div class="sf-guest-copy">${escape(g.name)}<small>${head?Number(g.head_table_count):seatableOf(g)} 人${!head&&Number(g.head_table_count)>0?' · 另 '+Number(g.head_table_count)+' 人在主桌':''}${!head&&g.baby_seat=='1'?' · 嬰兒座椅 '+Number(g.baby_seat_count)+' 張':''}${!head&&g.meal_pref==='vegetarian'?' · 素食':!head&&g.meal_pref==='mixed'?' · 素食 '+Number(g.veg_count)+' 人':''}</small></div>${!head||IS_ADMIN?`<button data-action="remove" data-guest="${Number(g.id)}" data-head="${head?'1':'0'}" aria-label="移出${escape(g.name)}">移出</button>`:''}</div>`).join(''):'<p class="sf-sub">此桌尚無賓客</p>');};
@@ -231,6 +232,11 @@
     if(b.dataset.table){openTable(Number(b.dataset.table),b);return;}
     switch(b.dataset.action){
       case 'close':closeDetail();break;
+      case 'edit-table':{   // G34：場地圖明細直接修改桌名與容量（沿用桌次清單的修改視窗與 rename_table）
+        const t=tableById(selected);if(!t||typeof openRenameTable!=='function')break;
+        if(dialog.open){reopenAfterEdit=Number(t.id);dialog.close();}
+        openRenameTable(Number(t.id),t.name,Number(t.capacity));break;
+      }
       case 'settings':showSettings();break;
       case 'multi':if(typeof toggleTableSelectMode==='function')toggleTableSelectMode();break;
       case 'cancel-mapping-edit':editingTable=null;drawPicker();$('.sf-settings-error').textContent='';break;
@@ -341,6 +347,9 @@
   $('.sf-grip').addEventListener('pointerup',e=>{if(swipe&&swipe.id===e.pointerId){const d=e.clientY-swipe.y;suppressClick=Math.abs(d)>8;if(d>60)closeDetail();}swipe=null;});
   $('.sf-grip').addEventListener('pointercancel',()=>swipe=null);
   mobile.addEventListener('change',()=>{closeDetail();if(!mobile.matches&&selected)refreshDetail();});
-  window.addEventListener('seats:updated',e=>{tables=e.detail;draw();});
+  window.addEventListener('seats:updated',e=>{tables=e.detail;draw();
+    // G34：修改桌名或容量後，明細同步更新；手機底部清單為了顯示修改視窗先關閉，儲存後重新開啟
+    if(reopenAfterEdit&&tableById(reopenAfterEdit)){const id=reopenAfterEdit;reopenAfterEdit=null;openTable(id);}
+    else if(selected&&tableById(selected))refreshDetail();});
   tables=lastTablesData;setView('map');draw();loadMapping();
 })();
