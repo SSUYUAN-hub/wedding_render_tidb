@@ -14,7 +14,7 @@ require_once __DIR__ . '/../includes/layout.php';
 <div class="topbar">
   <h2>座位安排</h2>
   <div class="topbar-actions">
-    <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print.php', '_blank')"><i class="ti ti-printer"></i> 輸出總表</button>
+    <button class="select-toggle" type="button" onclick="window.open('/wedding/pages/seats_print.php', '_blank', 'noopener')"><i class="ti ti-printer"></i> 輸出總表</button>
     <button class="select-toggle" type="button" onclick="openMapExport()"><i class="ti ti-map"></i> 輸出場地圖</button>
     <?php if (isAdmin()): ?>
     <button class="btn btn-primary" onclick="openAddTableModal()"><i class="ti ti-plus"></i> 新增桌位</button>
@@ -1000,7 +1000,8 @@ function doMapExport() {
   const v = mapExportGet();
   try { localStorage.setItem('wedding.mapExport', JSON.stringify(v)); } catch (e) {}
   const q = MX_KEYS.map(k => k + '=' + v[k]).join('&');
-  window.open('/wedding/pages/seats_print_map.php?' + q, '_blank');
+  // G35R1：以 noopener 開啟，列印頁在獨立分頁執行；否則列印視窗開啟期間會卡住座位安排頁（喜餅總表已採此方式）
+  window.open('/wedding/pages/seats_print_map.php?' + q, '_blank', 'noopener');
   closeModal('modal-map-export');
 }
 
