@@ -131,3 +131,16 @@
 .ci-seat{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;margin:1px 2px;padding:2px 8px;border-radius:10px;background:#F3E9D4;color:#7A6340;font-size:12px}
 .ci-seat-head{background:#EDE3F3;color:#6B4C8A}
 .ci-seat-cell .btn-unassigned{margin:1px 2px}
+/* G36：輸出範圍與關係勾選樹 */
+.cake-export-label{font-size:13px;color:#74695c;margin:4px 0 6px}
+.cake-scopes{display:flex;flex-wrap:wrap;border:1px solid #D9C6A5;border-radius:999px;overflow:hidden;width:max-content;max-width:100%}
+.cake-scope{border:0;background:#fff;color:#5E5448;font:inherit;font-size:13.5px;padding:7px 14px;cursor:pointer}
+.cake-scope.on{background:#957341;color:#fff}
+.cake-rel-tree{border:1px solid #E6DCC8;border-radius:10px;margin-top:10px;max-height:min(46dvh,320px);overflow:auto}
+.cake-rel-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;background:#FBF8F2;border-bottom:1px solid #EFE6D6;font-size:12.5px;color:#8A7D6A}
+.cake-rel-head button{border:0;background:none;color:#7A6340;font:inherit;font-size:12.5px;cursor:pointer;padding:4px 6px}
+.cake-rel-node{display:flex!important;align-items:center;gap:9px;margin:0!important;padding:8px 12px;border-bottom:1px solid #F3ECDF;font-size:14px;color:#3d362e!important;cursor:pointer}
+.cake-rel-node input{width:17px;height:17px;margin:0!important;accent-color:#957341;flex-shrink:0;display:inline-block!important}
+.cake-rel-child{padding-left:38px;font-size:13.5px}
+.cake-rel-node small{margin-left:auto;color:#8A7D6A;font-size:12px;white-space:nowrap}
+.cake-rel-sum{margin-top:10px;font-size:13px;background:#F7F0E3;border-radius:8px;padding:8px 10px}

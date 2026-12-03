@@ -162,7 +162,28 @@ window.CakeUI=(()=>{
    '<button type="button" class="btn" data-cake-close>取消</button>'+(rec>0?'<button type="button" class="btn" data-cake-extra-receive="'+g.id+'">返回修改領取數量</button>':'')+'<button type="button" class="btn btn-primary" data-cake-extra-delete-ok>確認刪除</button>');}
  function extraReceive(id){const g=rows.find(r=>r.id===id);if(!g)return;context={kind:'extra-receive',id:-id,version:g.version,name:g.name};
   open(g.name,'<div class="cake-dim">'+esc(g.relation)+'（手動加入，非賓客，沒有報到流程）</div>'+box(g,'cake-extra-r')+errorBox,'<button type="button" class="btn" data-cake-close>取消</button><button type="button" class="btn btn-primary" data-cake-extra-receive-save>儲存領取</button>');}
- function exportDialog(){open('輸出喜餅總表','<label>輸出範圍<select id="cake-export-scope"><option value="current">目前名單</option><option value="all">全部名單</option></select></label><label>輸出對象<select id="cake-export-state"><option value="all">全部賓客</option><option value="positive">需發放或已領取喜餅的賓客</option></select></label>','<button type="button" class="btn" data-cake-close>取消</button><button type="button" class="btn btn-primary" data-cake-print>輸出總表</button>');}
+ // G36（2026-12-03）：輸出範圍三選一；「依關係選擇」以勾選樹跨方多選（鍵＝大分類id:細項id，直接歸在大分類者細項為空），記住上次勾選
+ let exportScope='all',exportRels=null;
+ const relKey=r=>(r._side||'')+':'+(r._relation||'');
+ function relTree(){return options.map(o=>{const items=(o.children||[]).map(c=>({key:o.id+':'+c.id,label:c.label}));
+  if(!items.length||rows.some(r=>relKey(r)===o.id+':'))items.unshift({key:o.id+':',label:items.length?'（未細分）':o.label,own:!items.length});
+  items.forEach(it=>{const rs=rows.filter(r=>relKey(r)===it.key);it.count=rs.length;it.plan=rs.reduce((a,r)=>a+(Number(r.planned_boxes)||0),0);});
+  return {id:o.id,label:o.label,items};}).filter(o=>o.items.some(it=>it.count>0));}
+ function relLabel(o,it){return it.own?o.label:o.label+'-'+it.label;}
+ function exportBody(){
+  if(!exportRels){try{const v=JSON.parse(localStorage.getItem('wedding.cakeExportRels')||'null');exportRels=new Set(Array.isArray(v)?v:[]);}catch(e){exportRels=new Set();}}
+  const scope=[['all','全部名單'],['rel','依關係選擇'],['current','目前篩選結果']].map(([k,t])=>'<button type="button" class="cake-scope'+(exportScope===k?' on':'')+'" aria-pressed="'+(exportScope===k)+'" data-cake-export-scope="'+k+'">'+t+'</button>').join('');
+  let tree='';
+  if(exportScope==='rel'){const t=relTree();let n=0,c=0,pl=0;
+   tree='<div class="cake-rel-tree" id="cake-rel-tree"><div class="cake-rel-head"><span>勾選要列印的關係</span><span><button type="button" data-cake-rel-all="1">全選</button><button type="button" data-cake-rel-all="0">全部取消</button></span></div>'+t.map(o=>{
+    const own=o.items.length===1&&o.items[0].own,sel=o.items.filter(it=>exportRels.has(it.key)),all=sel.length===o.items.length,some=sel.length>0&&!all,tot=o.items.reduce((a,it)=>a+it.count,0);
+    sel.forEach(it=>{n++;c+=it.count;pl+=it.plan;});
+    return '<label class="cake-rel-node"><input type="checkbox" data-cake-rel-top="'+esc(o.id)+'"'+(all?' checked':'')+(some?' data-some="1"':'')+'><span>'+esc(o.label)+'</span><small>'+(own?tot+' 組':sel.length+'／'+o.items.length+' 項 · '+tot+' 組')+'</small></label>'+(own?'':o.items.map(it=>'<label class="cake-rel-node cake-rel-child"><input type="checkbox" data-cake-rel="'+esc(it.key)+'"'+(exportRels.has(it.key)?' checked':'')+'><span>'+esc(it.label)+'</span><small>'+it.count+' 組</small></label>').join(''));
+   }).join('')+'</div><div class="cake-rel-sum">'+(n?'已選 '+n+' 個關係，共 '+c+' 組（設定 '+pl+' 盒）':'尚未勾選任何關係')+'</div>';}
+  const inc=document.getElementById('cake-export-state')?.value||'all';
+  return '<div class="cake-export-label">輸出範圍</div><div class="cake-scopes" role="group" aria-label="輸出範圍">'+scope+'</div>'+tree+'<label>輸出對象<select id="cake-export-state"><option value="all"'+(inc==='all'?' selected':'')+'>全部賓客</option><option value="positive"'+(inc==='positive'?' selected':'')+'>需發放或已領取喜餅的賓客</option></select></label>';}
+ function exportRefresh(){const body=document.getElementById('cake-dialog-body');if(!body)return;body.innerHTML=exportBody();body.querySelectorAll('[data-some]').forEach(i=>{i.indeterminate=true;});}
+ function exportDialog(){open('輸出喜餅總表','<div id="cake-export-body"></div>','<button type="button" class="btn" data-cake-close>取消</button><button type="button" class="btn btn-primary" data-cake-print>輸出總表</button>');exportRefresh();}
  function valid(id,allowBlank=false){const input=document.getElementById(id);if(!input.reportValidity())return false;return allowBlank||input.value.trim()!=='';}
  async function save(button,url,body){button.disabled=true;try{await request(url,body);close();announce();if(manager)await load();else await view.load();}catch(e){err(e.message);}finally{button.disabled=false;}}
  async function handleClick(e){const b=e.target.closest('button,[data-cake-mode]');if(!b)return;
@@ -188,7 +209,12 @@ window.CakeUI=(()=>{
   if(b.hasAttribute('data-cake-clear')){filters=emptyFilters();draftQuery='';document.getElementById('cake-search').value='';if(dialog.open)close();render();return;}
   if(b.hasAttribute('data-cake-draft-clear')){draft=emptyFilters();document.getElementById('cake-filter-draft').innerHTML=filterSelects(draft,'cake-draft');return;}
   if(b.hasAttribute('data-cake-filter-save')){filters={...draft};close();render();return;}
-  if(b.hasAttribute('data-cake-print')){const all=document.getElementById('cake-export-scope').value==='all',p=new URLSearchParams({include:document.getElementById('cake-export-state').value});if(!all){p.set('q',draftQuery);p.set('side',filters.side);p.set('relation',filters.relation);p.set('state',filters.status);}window.open('/wedding/pages/cakes_print.php?'+p,'_blank','noopener');close();return;}
+  if(b.dataset.cakeExportScope){exportScope=b.dataset.cakeExportScope;exportRefresh();return;}
+  if(b.dataset.cakeRelAll){const on=b.dataset.cakeRelAll==='1';exportRels=new Set(on?relTree().flatMap(o=>o.items.map(it=>it.key)):[]);exportRefresh();return;}
+  if(b.hasAttribute('data-cake-print')){const p=new URLSearchParams({include:document.getElementById('cake-export-state').value});
+   if(exportScope==='current'){p.set('q',draftQuery);p.set('side',filters.side);p.set('relation',filters.relation);p.set('state',filters.status);}
+   else if(exportScope==='rel'){if(!exportRels.size){alert('請至少勾選一個關係');return;}const valid=new Set(relTree().flatMap(o=>o.items.map(it=>it.key)));const keys=[...exportRels].filter(k=>valid.has(k));if(!keys.length){alert('請至少勾選一個關係');return;}p.set('rels',keys.join(','));try{localStorage.setItem('wedding.cakeExportRels',JSON.stringify(keys));}catch(e){}}
+   window.open('/wedding/pages/cakes_print.php?'+p,'_blank','noopener');close();return;}
   if(b.hasAttribute('data-cake-plan-save')){if(!valid('cake-plan-input',true))return;const value=document.getElementById('cake-plan-input').value;return save(b,'/wedding/api/cakes.php',{action:'plan',id:context.id,version:(rows.find(r=>r.id===context.id)||context).version,planned_boxes:value===''?null:value,note:document.getElementById('cake-note-input').value});}
   if(b.hasAttribute('data-cake-stock-save')){if(!valid('cake-stock-input'))return;return save(b,'/wedding/api/cakes.php',{action:'stock',version:context.stock_version,total_boxes:document.getElementById('cake-stock-input').value,reason:document.getElementById('cake-stock-reason').value});}
   if(b.hasAttribute('data-cake-batch-save'))return batchSave(b);
@@ -203,7 +229,12 @@ window.CakeUI=(()=>{
   if(b.hasAttribute('data-cake-rules-save'))return rulesSave(b);
   if(b.hasAttribute('data-cake-receive-save')){if(!valid('cake-edit-quantity'))return;return save(b,'/wedding/api/checkin.php',{action:'cake_receive',id:context.id,version:context.version,received_boxes:document.getElementById('cake-edit-quantity').value,reason:document.getElementById('cake-edit-reason').value});}
  }
- function handleChange(e){const t=e.target;if(!t.id)return;
+ function handleChange(e){const t=e.target;
+  if(t.dataset&&(t.dataset.cakeRel||t.dataset.cakeRelTop)){   // G36：關係勾選
+   if(t.dataset.cakeRel){if(t.checked)exportRels.add(t.dataset.cakeRel);else exportRels.delete(t.dataset.cakeRel);}
+   else{const o=relTree().find(x=>x.id===t.dataset.cakeRelTop);if(o)o.items.forEach(it=>{if(t.checked)exportRels.add(it.key);else exportRels.delete(it.key);});}
+   exportRefresh();return;}
+  if(!t.id)return;
   if(t.id==='cake-bar-side'){filters.side=t.value;filters.relation='';render();}
   else if(t.id==='cake-bar-relation'){filters.relation=t.value;render();}
   else if(t.id==='cake-bar-state'){filters.status=t.value;render();}
