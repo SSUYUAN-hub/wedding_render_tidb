@@ -182,7 +182,7 @@ window.CakeUI=(()=>{
    }).join('')+'</div><div class="cake-rel-sum">'+(n?'已選 '+n+' 個關係，共 '+c+' 組（設定 '+pl+' 盒）':'尚未勾選任何關係')+'</div>';}
   const inc=document.getElementById('cake-export-state')?.value||'all';
   return '<div class="cake-export-label">輸出範圍</div><div class="cake-scopes" role="group" aria-label="輸出範圍">'+scope+'</div>'+tree+'<label>輸出對象<select id="cake-export-state"><option value="all"'+(inc==='all'?' selected':'')+'>全部賓客</option><option value="positive"'+(inc==='positive'?' selected':'')+'>需發放或已領取喜餅的賓客</option></select></label>';}
- function exportRefresh(){const body=document.getElementById('cake-dialog-body');if(!body)return;body.innerHTML=exportBody();body.querySelectorAll('[data-some]').forEach(i=>{i.indeterminate=true;});}
+ function exportRefresh(){const body=document.getElementById('cake-dialog-body');if(!body)return;const tr=document.getElementById('cake-rel-tree'),tt=tr?tr.scrollTop:0,bt=body.scrollTop;body.innerHTML=exportBody();const nt=document.getElementById('cake-rel-tree');if(nt)nt.scrollTop=tt;body.scrollTop=bt;body.querySelectorAll('[data-some]').forEach(i=>{i.indeterminate=true;});}
  function exportDialog(){open('輸出喜餅總表','<div id="cake-export-body"></div>','<button type="button" class="btn" data-cake-close>取消</button><button type="button" class="btn btn-primary" data-cake-print>輸出總表</button>');exportRefresh();}
  function valid(id,allowBlank=false){const input=document.getElementById(id);if(!input.reportValidity())return false;return allowBlank||input.value.trim()!=='';}
  async function save(button,url,body){button.disabled=true;try{await request(url,body);close();announce();if(manager)await load();else await view.load();}catch(e){err(e.message);}finally{button.disabled=false;}}
