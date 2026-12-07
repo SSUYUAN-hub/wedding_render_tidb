@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 requirePermission('gift');
 $pageTitle = '禮金登記';
-$pageStyles = ['admin-lists.css'];
+$pageStyles = ['admin-lists.css', 'gift-export.css'];
 $db  = getDB();
 $wid = currentWeddingId();
 
@@ -17,7 +17,10 @@ require_once __DIR__ . '/../includes/layout.php';
 
 <div class="topbar admin-topbar">
   <h2>禮金登記</h2>
-  <button class="btn btn-primary" onclick="openAddGift()"><i class="ti ti-plus"></i> 登記禮金</button>
+  <div class="topbar-actions">
+    <button class="btn" type="button" id="gift-export-btn"><i class="ti ti-file-export"></i> 輸出明細</button>
+    <button class="btn btn-primary" onclick="openAddGift()"><i class="ti ti-plus"></i> 登記禮金</button>
+  </div>
 </div>
 
 <div class="content admin-list-content" data-kind="gift">
@@ -312,5 +315,8 @@ function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 </script>
 <dialog id="admin-list-dialog" class="admin-list-dialog" aria-labelledby="admin-dialog-title"><h3 id="admin-dialog-title" tabindex="-1" autofocus></h3><div id="admin-dialog-body"></div><div id="admin-dialog-actions" class="admin-dialog-actions"></div></dialog>
 <script src="/wedding/assets/js/admin-lists.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin-lists.js') ?>"></script>
+<!-- G38（2026-12-07）：禮金明細輸出選項 -->
+<dialog id="gift-export-dialog" class="admin-list-dialog gift-export" aria-labelledby="gx-title"><h3 id="gx-title" tabindex="-1" autofocus>輸出禮金明細</h3><div id="gx-body"></div><div class="admin-dialog-actions"><button type="button" class="btn" data-gx-close>取消</button><button type="button" class="btn btn-primary" data-gx-print>輸出明細</button></div></dialog>
+<script src="/wedding/assets/js/gift-export.js?v=<?= filemtime(__DIR__ . '/../assets/js/gift-export.js') ?>"></script>
 </div></div>
 </body></html>
