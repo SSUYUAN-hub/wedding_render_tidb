@@ -51,7 +51,7 @@ require_once __DIR__ . '/../includes/layout.php';
         <table class="perm-table" id="perm-table"></table>
       </div>
       <div class="accounts-mobile-permissions" id="accounts-mobile-permissions"></div>
-      <div class="form-hint" style="margin-top:10px">勾選某組別可以使用的功能，變更會立即儲存；組別名稱可以直接點擊修改；「帳號管理」僅最高權限可以使用，其他組別無法勾選。</div>
+      <div class="form-hint" style="margin-top:10px">勾選某組別可以使用的功能，變更會立即儲存；組別名稱可以直接點擊修改；「帳號管理」僅最高權限可以使用，其他組別無法勾選。未勾「編輯權限」的組別只能查看，不能修改或刪除資料，座位安排也只能查看、無法移入或移出賓客。</div>
     </div>
   </div>
 

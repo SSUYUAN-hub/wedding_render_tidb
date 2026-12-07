@@ -6,7 +6,8 @@ requirePermission('seats');
 $pageTitle = '座位安排';
 $db  = getDB();
 $wid = currentWeddingId();
-$assignGuestId   = isset($_GET['assign_guest']) ? (int)$_GET['assign_guest'] : 0;
+$canSeatEdit     = hasSeatEditPermission(); // G37：沒有編輯權限時座位頁唯讀
+$assignGuestId   = ($canSeatEdit && isset($_GET['assign_guest'])) ? (int)$_GET['assign_guest'] : 0;
 $assignGuestFrom = ($_GET['from'] ?? '') === 'checkin' ? 'checkin' : 'queue';
 require_once __DIR__ . '/../includes/layout.php';
 ?>
@@ -30,6 +31,9 @@ require_once __DIR__ . '/../includes/layout.php';
 </div>
 
 <div class="content">
+<?php if (!$canSeatEdit): ?>
+<div class="seat-readonly-note" style="display:flex;align-items:center;gap:6px;margin:0 0 12px;padding:9px 14px;background:#F4EDDF;border-radius:10px;font-size:13px;color:#5E5448;line-height:1.6"><i class="ti ti-lock"></i> 目前為查看模式：可查看、搜尋與輸出座位，無法安排或移動賓客。</div>
+<?php endif; ?>
   <div class="push-banner" id="push-ios-banner" style="display:none">
     <div class="push-banner-icon"><i class="ti ti-device-mobile"></i></div>
     <div>
@@ -280,6 +284,7 @@ require_once __DIR__ . '/../includes/layout.php';
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
 const IS_ADMIN = <?= json_encode(isAdmin()) ?>; // 桌次結構（新增/改名/刪除/排序）限最高權限，跟座位安排權限分開
+const CAN_SEAT_EDIT = <?= json_encode($canSeatEdit) ?>; // G37：座位安排＋編輯權限才可移入／移出賓客，伺服器端同樣檢查
 const PENDING_GUEST_ID   = <?= json_encode($assignGuestId) ?>;
 const PENDING_GUEST_FROM = <?= json_encode($assignGuestFrom) ?>;
 const VAPID_PUBLIC_KEY = <?= json_encode(wp_push_public_key()) ?>;
@@ -450,6 +455,8 @@ function renderTableList(tables) {
           ? `pickTableForPending(${t.id},'${esc(t.name)}',${capacity},${filled},${babySeats})`
           : `alert('此桌剩餘位置不足，無法加入')`;
         controlHtml = `<button class="${btnClass}" onclick="event.stopPropagation(); ${btnClick}">${btnLabel}</button>`;
+      } else if (!CAN_SEAT_EDIT) {
+        controlHtml = '';
       } else {
         controlHtml = `<div class="add-icon" onclick="event.stopPropagation(); openAssignForTable(${t.id},'${esc(t.name)}',${capacity},${filled},${babySeats})"><i class="ti ti-plus"></i></div>`;
       }
@@ -522,12 +529,16 @@ function renderSeatedListHtml(tableId, guests) {
       ? `<span class="head-count-chip"><i class="ti ti-crown"></i> 另${g.head_table_count}人在主桌</span>`
       : '';
     const checked = sel.has(g.id);
+    if (!CAN_SEAT_EDIT) return `<div class="seated-item">
+      <span style="flex:1">${esc(g.name)}（${seatableOf(g)} 人）${babyTag}${babyCountSuspect(g) ? BABY_SUSPECT_TAG : ''}${headBadge}</span>
+    </div>`;
     return `<div class="seated-item">
       <input type="checkbox" class="bulk-chk" ${checked ? 'checked' : ''} onchange="toggleSeatedSelect(${tableId}, ${g.id}, this)">
       <span style="flex:1">${esc(g.name)}（${seatableOf(g)} 人）${babyTag}${babyCountSuspect(g) ? BABY_SUSPECT_TAG : ''}${headBadge}</span>
       <button onclick="unassign(${g.id})">移出</button>
     </div>`;
   }).join('');
+  if (!CAN_SEAT_EDIT) return rows;
   return rows + `<div class="inline-bulk" id="seated-bulk-${tableId}" style="display:${sel.size > 0 ? 'flex' : 'none'}">
     <span>已選取 <b id="seated-bulk-count-${tableId}">${sel.size}</b> 位</span>
     <button onclick="bulkUnassignSeated(${tableId})">移出已選取</button>
@@ -1245,6 +1256,7 @@ function urlBase64ToUint8Array(base64String) {
 
 async function initPushNotify() {
   if (!VAPID_PUBLIC_KEY) return; // 伺服器端推播停用：不顯示任何提醒橫幅
+  if (!CAN_SEAT_EDIT) return; // G37：座位通知只送給能調整座位的人
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return; // 瀏覽器不支援就不顯示任何東西
 
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -1299,7 +1311,7 @@ async function loadNeedSeatList() {
     return '<div class="notify-item"><span>' + esc(g.name) + '</span><span style="color:#8A7D6A;font-size:12px">' +
       esc(g.checked_in_at || '') + ' 報到</span></div>';
   }).join('');
-  if (!seatNotifyShown && !PENDING_GUEST_ID) {
+  if (!seatNotifyShown && !PENDING_GUEST_ID && CAN_SEAT_EDIT) {
     seatNotifyShown = true;
     openModal('modal-seat-notify');
   }
@@ -1317,6 +1329,6 @@ loadPendingGuest();
 initPushNotify();
 loadNeedSeatList();
 </script>
-<script src="/wedding/assets/js/seating-floorplan.js?v=g34"></script>
+<script src="/wedding/assets/js/seating-floorplan.js?v=g37"></script>
 </div></div>
 </body></html>

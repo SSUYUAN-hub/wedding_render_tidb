@@ -223,6 +223,21 @@ function hasEditPermission(): bool {
     return !empty($perms['edit']);
 }
 
+// G37（2026-12-07）：座位變更（移入／移出／指派賓客）需「座位安排」＋「編輯權限」；
+// 沒有編輯權限只能查看座位。最高權限（鎖定）組別一律可以。
+function seat_edit_allowed(array $perms, bool $locked): bool {
+    if ($locked) return true;
+    return !empty($perms['seats']) && !empty($perms['edit']);
+}
+
+function hasSeatEditPermission(): bool {
+    return seat_edit_allowed(currentPermissions(), isAdmin());
+}
+
+function requireSeatEditApi(): void {
+    if (!hasSeatEditPermission()) jsonErr('沒有編輯權限，只能查看座位', 403);
+}
+
 // 給 api/*.php 用：沒有編輯權限時擋下修改／刪除等動作
 function requireEditApi(): void {
     if (!hasEditPermission()) jsonErr('沒有編輯權限，請聯絡具有編輯權限的管理者', 403);

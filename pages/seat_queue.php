@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/layout.php';
 
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
+const CAN_SEAT_EDIT = <?= json_encode(hasSeatEditPermission()) ?>; // G37：只能查看時不顯示指派按鈕
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 async function loadQueue() {
@@ -43,7 +44,7 @@ async function loadQueue() {
         <div class="seat-needed-time">${esc(g.checked_in_at || '')} 報到</div>
         ${g.note ? `<div class="need-note"><i class="ti ti-note"></i> ${esc(g.note)}</div>` : ''}
       </div>
-      <button class="btn btn-sm btn-primary" onclick="goAssign(${g.id})"><i class="ti ti-user-plus"></i> 指派座位</button>
+      ${CAN_SEAT_EDIT ? `<button class="btn btn-sm btn-primary" onclick="goAssign(${g.id})"><i class="ti ti-user-plus"></i> 指派座位</button>` : ''}
     </div>`;
   }).join('') + '</div>';
 }

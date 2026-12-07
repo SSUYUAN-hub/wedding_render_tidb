@@ -75,7 +75,7 @@ require_once __DIR__ . '/../includes/layout.php';
   <div class="modal center">
     <div class="icon"><i class="ti ti-circle-check"></i></div>
     <h3>已記錄</h3>
-    <p>這位賓客的座位安排需求已經記錄下來，有座位安排權限的人員會看到通知並協助安排，請賓客稍候。</p>
+    <p>這位賓客的座位安排需求已經記錄下來，負責安排座位的人員會看到通知並協助安排，請賓客稍候。</p>
     <button class="btn btn-primary" onclick="closeModal('modal-seat-notified')" style="width:100%;justify-content:center">我知道了</button>
   </div>
 </div>
@@ -83,7 +83,7 @@ require_once __DIR__ . '/../includes/layout.php';
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 const CSRF = <?= json_encode(csrfToken()) ?>;
-const CAN_SEATS = <?= json_encode(hasPermission('seats')) ?>;
+const CAN_SEATS = <?= json_encode(hasSeatEditPermission()) ?>; // G37：有座位安排＋編輯權限才跳到座位頁安排
 const CAKE_CAN_EDIT = <?= json_encode(hasEditPermission()) ?>;
 
 async function api(body) {

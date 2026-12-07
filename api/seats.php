@@ -250,6 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
+    requireSeatEditApi(); // G37：所有座位變更都需座位安排＋編輯權限；查詢（GET）不受影響
     $body   = json_decode(file_get_contents('php://input'), true) ?? [];
     $action = $body['action'] ?? '';
 

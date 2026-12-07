@@ -198,7 +198,7 @@ function wp_notify_seat_needed(PDO $db, string $guestName): void {
 
         foreach ($rows as $row) {
             $perms = json_decode($row['permissions'], true) ?: [];
-            $hasSeats = $row['is_locked'] == 1 || !empty($perms['seats']);
+            $hasSeats = seat_edit_allowed($perms, $row['is_locked'] == 1); // G37：只通知能調整座位的人（座位安排＋編輯權限）
             if (!$hasSeats) continue;
 
             try {
