@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // G10 list: status narrows rows; classified population remains the rate denominator.
     if (isset($_GET['list'])) {
         $options=admin_list_options($db); $filter=admin_list_input($options,false);
-        $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.checked_in,g.checked_in_at,g.table_id,g.headcount,g.head_table_count,
+        $st=$db->prepare("SELECT g.id,g.name,g.rsvp_name,g.relation,g.relation_type_id,g.rsvp_status,g.checked_in,g.checked_in_at,g.table_id,g.headcount,g.head_table_count,
             t.name AS table_name, ca.planned_boxes,ca.received_boxes,COALESCE(ca.version,0) AS cake_version, leaf.types AS leaf_types,leaf.main_id AS leaf_main,top.types AS top_types
             FROM guests g LEFT JOIN tables_setup t ON t.id=g.table_id AND t.wedding_id=g.wedding_id
             LEFT JOIN cake_allocations ca ON ca.wedding_id=g.wedding_id AND ca.guest_id=g.id
@@ -27,7 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             unset($r['leaf_types'],$r['leaf_main'],$r['top_types']);$rows[]=$r;
         }
         $matched=array_values(array_filter($rows,static fn($r)=>admin_list_matches($r,$filter)));
-        $visible=array_values(array_filter($matched,static fn($r)=>$filter['status']==='' || (int)$r['checked_in']===($filter['status']==='checked'?1:0)));
+        // G39：篩選「未報到」不列婉拒者（名單全部時仍列出，以防到場）
+        $visible=array_values(array_filter($matched,static fn($r)=>$filter['status']==='' || ($filter['status']==='checked' ? (int)$r['checked_in']===1 : ((int)$r['checked_in']===0 && admin_checkin_expected($r)))));
         jsonOk(['rows'=>$visible,'overall'=>admin_checkin_stats($rows),'filtered'=>admin_checkin_stats($matched),'options'=>$options]);
     }
     // 報到記錄

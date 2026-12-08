@@ -334,6 +334,8 @@ require_once __DIR__ . '/../includes/layout.php';
 .lg-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .lg-time { color:#74695C; font-size:12px; }
 .lg-ch { font-size:12px; color:#5E544A; margin-top:4px; line-height:1.7; }
+/* G39：婉拒不出席 */
+.guest-absent-badge { background:#fff; border:1px dashed #C9B89A; color:#8A7D6A; }
 </style>
 
 <script>
@@ -500,9 +502,10 @@ async function loadGuests() {
     const mailVal = g.mail_invite == 1
       ? ('需要寄送' + (g.mail_recipient ? '　收件人：' + esc(g.mail_recipient) : '') + (g.mail_address ? '　地址：' + esc(g.mail_address) : ''))
       : '不需要';
+    // G39（2026-12-07）：婉拒且未報到者顯示「不出席」，不列為未到；婉拒後仍報到者照常顯示已報到
     const checkinVal = g.checked_in == 1
       ? '<span class="badge badge-green">已報到' + (g.checked_in_at ? '　' + fmtDT(g.checked_in_at) : '') + '</span>'
-      : '<span class="badge badge-gray">未到</span>';
+      : (g.rsvp_status === 'declined' ? '<span class="badge guest-absent-badge">不出席（已婉拒）</span>' : '<span class="badge badge-gray">未到</span>');
     const pairs = {
       '電話': esc(g.phone || '—'),
       '桌次': tableDisplay(g),
@@ -528,7 +531,7 @@ async function loadGuests() {
     <td class="col-secondary guest-relation" style="text-align:center;color:#8A7D6A">${esc(g.relation || '—')}</td>
     <td class="guest-count-col" style="text-align:center"><span class="guest-count-base">${g.headcount || 1} 人</span>${babyCountSuspect(g) ? ` <button type="button" class="badge badge-red guest-count-warning" aria-label="人數待確認" onclick="event.stopPropagation(); alert(babySuspectMsg(${parseInt(g.baby_seat_count) || 1}, ${parseInt(g.headcount) || 1}))">待確認</button>` : ''}</td>
     <td class="guest-rsvp-col" style="text-align:center"><span class="badge ${statusBadge[g.rsvp_status]}">${statusLabel[g.rsvp_status]}</span></td>
-    <td class="col-secondary" style="text-align:center"><span class="badge ${g.checked_in=='1'?'badge-green':'badge-gray'}">${g.checked_in=='1'?'已報到':'未到'}</span></td>
+    <td class="col-secondary" style="text-align:center">${g.checked_in=='1' ? '<span class="badge badge-green">已報到</span>' : (g.rsvp_status==='declined' ? '<span class="badge guest-absent-badge">不出席</span>' : '<span class="badge badge-gray">未到</span>')}</td>
     <td class="col-secondary guest-note" style="color:#8A7D6A;font-size:12px">${esc(g.note || '—')}</td>
     <td style="text-align:center;vertical-align:middle"><div class="guest-actions ${!CAN_EDIT?'guest-actions-readonly':''}">
       ${CAN_EDIT && g.not_in_list==1 && g.rsvp_replied_at ? `<button class="btn btn-sm guest-action-match" data-guest="${escAttr(JSON.stringify(g))}" onclick="openMerge(JSON.parse(this.dataset.guest))">匹配名單</button>` : ''}

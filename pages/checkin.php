@@ -7,7 +7,8 @@ $pageStyles = ['admin-lists.css','cakes.css'];
 $db  = getDB();
 $wid = currentWeddingId();
 
-$s = $db->prepare("SELECT COUNT(*) AS total, SUM(checked_in=1) AS ci FROM guests WHERE wedding_id=?");
+// G39：婉拒且未報到者不計入應到人數
+$s = $db->prepare("SELECT COUNT(*) AS total, SUM(checked_in=1) AS ci FROM guests WHERE wedding_id=? AND (checked_in=1 OR COALESCE(rsvp_status,'')<>'declined')");
 $s->execute([$wid]);
 $s = $s->fetch();
 
@@ -33,7 +34,7 @@ require_once __DIR__ . '/../includes/layout.php';
   <!-- 報到記錄 -->
   <div class="card admin-list-card">
     <table class="admin-list-table">
-      <thead><tr><th class="ci-name">賓客／報到時間</th><th class="ci-table">桌次</th><th class="ci-cakes">實領</th><th class="ci-actions">操作</th></tr></thead>
+      <thead><tr><th class="ci-name">賓客／報到時間</th><th class="ci-table">桌次</th><th class="ci-cakes">實領</th><th class="ci-checkin">報到</th><th class="ci-actions">操作</th></tr></thead>
       <tbody id="ci-log"></tbody>
     </table>
   </div>

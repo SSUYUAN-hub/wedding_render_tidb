@@ -29,6 +29,6 @@ try {
     if($_SERVER['REQUEST_METHOD']!=='POST')jsonErr('無效請求',405);
     verifyCsrf();$b=json_decode(file_get_contents('php://input'),true);if(!is_array($b))jsonErr('請求格式不正確');
     if(!(isAdmin()||hasPermission('cakes')))jsonErr('沒有喜餅管理權限',403);
-    $action=$b['action']??'';if(!in_array($action,['stock','plan','batch','rules','receive_fix','extra_add','extra_edit','extra_receive','extra_delete'],true))jsonErr('未知操作');
+    $action=$b['action']??'';if(!in_array($action,['stock','plan','batch','rules','receive_fix','receive_first','extra_add','extra_edit','extra_receive','extra_delete'],true))jsonErr('未知操作');
     jsonOk(cake_write($db,$wid,$b,$action));
 }catch(CakeError $e){if($e->status===401)wedding_reject_login();jsonErr($e->getMessage(),$e->status);}

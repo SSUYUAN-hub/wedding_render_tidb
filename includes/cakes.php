@@ -189,7 +189,7 @@ function cake_write(PDO $db,int $wid,array $b,string $action): array {
         $u=wedding_lock_current_user($db); if(!$u) throw new CakeError('登入已失效，請重新登入',401);
         $db->prepare('INSERT IGNORE INTO cake_settings(wedding_id) VALUES(?)')->execute([$wid]);
         $q=$db->prepare('SELECT * FROM cake_settings WHERE wedding_id=? FOR UPDATE');$q->execute([$wid]);$stock=$q->fetch();
-        if(in_array($action,['stock','plan','batch','rules','receive_fix','extra_add','extra_edit','extra_receive','extra_delete'],true)) {
+        if(in_array($action,['stock','plan','batch','rules','receive_fix','receive_first','extra_add','extra_edit','extra_receive','extra_delete'],true)) {
             if(!cake_can_edit()) throw new CakeError('沒有喜餅設定的編輯權限',403);
         } elseif(!hasPermission('checkin')) throw new CakeError('沒有報到權限',403);
         if($action==='stock') {
@@ -219,6 +219,12 @@ function cake_write(PDO $db,int $wid,array $b,string $action): array {
             if($g['received_boxes']===null)throw new CakeError('這組還沒有實際領取紀錄，請由現場報到登記',409);
             if($g['received_boxes']!==$n){cake_conflict($g,$v);cake_audit($db,$wid,$g,$u,'receive',$g['received_boxes'],$n,'cakes_fix',$reason);
                 cake_store($db,$wid,$g,$g['planned_boxes'],$n,$g['cake_note']);$changed=1;}
+        } elseif($action==='receive_first') {
+            // G39（2026-12-07）：喜餅頁登記第一次領取（婉拒、未到場改送等）；只記錄喜餅，不變更報到狀態。已有領取紀錄時改用 receive_fix 更正。
+            $id=cake_number($b['id']??null);$g=cake_guest($db,$wid,$id,true);$n=cake_number($b['received_boxes']??null);$v=cake_number($b['version']??null);$reason=cake_text($b['reason']??'');
+            if($g['received_boxes']!==null)throw new CakeError('這組已經有領取紀錄，請重新開啟後由「查看領取紀錄」更正',409);
+            cake_conflict($g,$v);cake_audit($db,$wid,$g,$u,'receive',null,$n,'cakes_receive',$reason);
+            cake_store($db,$wid,$g,$g['planned_boxes'],$n,$g['cake_note']);$changed=1;
         } elseif($action==='rules') {
             $rules=$b['rules']??null;$before=$b['before']??null;
             if(!is_array($rules)||!is_array($before)||count($rules)>2000)throw new CakeError('規則格式不正確');

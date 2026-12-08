@@ -55,7 +55,13 @@ function admin_gift_stats(array $rows): array {
     return ['total'=>$sum, 'count'=>$count, 'average'=>$count ? (int)round($sum/$count) : 0, 'max'=>$count ? max($amounts) : 0];
 }
 
+// G39（2026-12-07）：婉拒且未報到的賓客不計入應到人數（未到、報到率）；婉拒後仍到場報到者照常計入
+function admin_checkin_expected(array $r): bool {
+    return (int)$r['checked_in'] === 1 || ($r['rsvp_status'] ?? '') !== 'declined';
+}
+
 function admin_checkin_stats(array $rows): array {
+    $rows = array_values(array_filter($rows, 'admin_checkin_expected'));
     $total = count($rows);
     $checked = count(array_filter($rows, static fn($r)=>(int)$r['checked_in'] === 1));
     return ['total'=>$total, 'checked'=>$checked, 'absent'=>$total-$checked, 'rate'=>$total ? (int)round($checked/$total*100) : 0];

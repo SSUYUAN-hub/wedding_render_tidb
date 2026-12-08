@@ -144,3 +144,7 @@
 .cake-rel-child{padding-left:38px;font-size:13.5px}
 .cake-rel-node small{margin-left:auto;color:#8A7D6A;font-size:12px;white-space:nowrap}
 .cake-rel-sum{margin-top:10px;font-size:13px;background:#F7F0E3;border-radius:8px;padding:8px 10px}
+/* G39：報到名單多一欄「報到」（報到／取消報到），操作欄只留詳細 */
+.admin-list-table.cake-checkin-table .ci-checkin-btn{white-space:nowrap}
+@media(min-width:769px){.admin-list-table.cake-checkin-table .ci-name{width:32%}.admin-list-table.cake-checkin-table .ci-table{width:16%}.admin-list-table.cake-checkin-table .ci-cakes{width:12%}.admin-list-table.cake-checkin-table .ci-checkin{width:22%}.admin-list-table.cake-checkin-table .ci-actions{width:18%}}
+@media(max-width:768px){.admin-list-table.cake-checkin-table .ci-name{width:33%}.admin-list-table.cake-checkin-table .ci-table{width:17%}.admin-list-table.cake-checkin-table .ci-cakes{width:13%}.admin-list-table.cake-checkin-table .ci-checkin{width:21%}.admin-list-table.cake-checkin-table .ci-actions{width:16%}.admin-list-table.cake-checkin-table .ci-checkin-btn,.admin-list-table.cake-checkin-table .cake-actions .btn{padding:6px 5px;font-size:12px}}
