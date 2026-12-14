@@ -144,6 +144,44 @@ export async function createEncoder() {
   };
 }
 
+// GA47: desktops process several photos at once in background threads (Web Workers), one per four CPU cores,
+// at most four. Phones and tablets keep one photo at a time on the page itself to stay within their memory.
+function isDesktop() {
+  const agent = navigator.userAgent || '';
+  if (navigator.userAgentData && navigator.userAgentData.mobile) return false;
+  return !/Android|iPhone|iPad|iPod|Mobile/i.test(agent) && !(/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+}
+function workerPool(size) {
+  return new Promise((resolve, reject) => {
+    const workers = [], waiting = [], jobs = new Map(); let seq = 0, started = 0, failed = false;
+    const fail = error => { if (failed) return; failed = true; workers.forEach(w => w.terminate()); reject(error); };
+    const take = worker => { const job = waiting.shift(); if (!job) { worker.idle = true; return; } worker.idle = false; jobs.set(job.id, job); job.worker = worker; worker.postMessage({ id: job.id, file: job.file }); };
+    for (let i = 0; i < size; i++) {
+      let worker;
+      try { worker = new Worker('/wedding/assets/js/gallery-encode-worker.js', { type: 'module' }); } catch (error) { fail(error); return; }
+      worker.idle = false; workers.push(worker);
+      worker.onerror = event => { event.preventDefault(); if (started < size) fail(Error('背景處理無法啟動')); else for (const [id, job] of jobs) if (job.worker === worker) { jobs.delete(id); job.reject(Error('照片處理失敗')); take(worker); } };
+      worker.onmessage = ({ data }) => {
+        if ('ready' in data) {
+          if (!data.ready) { fail(Error(data.error)); return; }
+          started++; take(worker);
+          if (started === size) resolve({ native: true, size, process: file => new Promise((res, rej) => { const job = { id: ++seq, file, resolve: res, reject: rej }; waiting.push(job); const idle = workers.find(w => w.idle); if (idle) take(idle); }) });
+          return;
+        }
+        const job = jobs.get(data.id); if (!job) return; jobs.delete(data.id);
+        if (data.error) job.reject(Error(data.error)); else job.resolve(data.out);
+        take(worker);
+      };
+    }
+  });
+}
+export async function createProcessor() {
+  const size = isDesktop() && typeof Worker === 'function' ? Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 4))) : 1;
+  if (size > 1) { try { return await workerPool(size); } catch { /* fall back to one photo at a time on the page */ } }
+  const encoder = await createEncoder();
+  return { native: encoder.native, size: 1, process: file => encoder.process(file) };
+}
+
 export async function sha256(file) {
   if (!globalThis.crypto?.subtle) return null;
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');

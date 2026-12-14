@@ -9,7 +9,7 @@ gallery_api(function(){
             gallery_json(['albums'=>$rows,'write_enabled'=>env_bool('GALLERY_WRITE_ENABLED',false),'worker_enabled'=>env_bool('GALLERY_WORKER_ENABLED',false),'upload_enabled'=>gallery_upload_enabled()]);
         }
         if($action==='photos'){
-            $album=gallery_album_row($_GET['album']??'',$wid);$offset=max(0,min(100000,(int)($_GET['offset']??0)));
+            $album=gallery_album_row($_GET['album']??'',$wid);$offset=max(0,min(100000,(int)($_GET['offset']??0)));$count=$db->prepare("SELECT COUNT(*) FROM gallery_photos WHERE album_id=? AND status<>'deleting'");$count->execute([$album['id']]);$album['photo_count']=(int)$count->fetchColumn();
             $query=$db->prepare('SELECT * FROM gallery_photos WHERE album_id=? ORDER BY sort_order,id LIMIT 61 OFFSET '.$offset);$query->execute([$album['id']]);$rows=$query->fetchAll();$hasMore=count($rows)>60;if($hasMore)array_pop($rows);
             gallery_json(['album'=>$album,'photos'=>array_map('gallery_photo_public',$rows),'next'=>$hasMore?$offset+60:null,'pending_upload_jobs'=>gallery_pending_upload_jobs($db,$album['id']),'pending_deletes'=>gallery_pending_deletes($db,$album['id'])]);
         }
