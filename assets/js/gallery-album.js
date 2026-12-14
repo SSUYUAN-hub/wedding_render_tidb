@@ -1,0 +1,238 @@
+// GA35 family album page. Derived from docker/gallery/google-review.js (accepted GA2W QA viewer) by tmp/build-ga35-album.py.
+(async()=>{
+const boot=JSON.parse(document.getElementById('gallery-album-data').textContent),root=document.getElementById('gp-review'),canDownload=boot.album.can_download===true,csrf=document.querySelector('meta[name="gallery-csrf"]').content;
+// GA36: selection and whole-album download are available to members who may download (real ZIP via background job).
+const bulkEnabled=canDownload;
+const photos=boot.photos.map(p=>({id:p.id,name:p.name,width:p.width,height:p.height,size:p.size||0,image:'',full:'',authorizedUntil:0})),photoById=new Map(photos.map(p=>[p.id,p]));
+const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Signed R2 URLs live 300s; reuse for 240s, share in-flight requests, and re-authorize on demand.
+const pendingAssets=new Map();
+function authorize(photo,refresh=false){
+ if(!photo)return Promise.reject(Error('找不到照片'));
+ if(!refresh&&photo.authorizedUntil>Date.now())return Promise.resolve(photo);
+ if(pendingAssets.has(photo.id))return pendingAssets.get(photo.id);
+ const task=(async()=>{const response=await fetch('/wedding/gallery/api/preview.php?id='+encodeURIComponent(photo.id),{credentials:'same-origin',cache:'no-store'});
+  if(response.status===401){location.assign('/wedding/gallery/login.php');throw Error('請重新登入');}
+  const result=await response.json().catch(()=>({}));if(!response.ok||!result.ok)throw Error(result.error||'照片暫時無法載入');
+  photo.image=result.data.thumbnail;photo.full=result.data.src;photo.medium=result.data.medium||'';photo.mediumWidth=result.data.medium_width||0;photo.authorizedUntil=Date.now()+240000;return photo;})();
+ pendingAssets.set(photo.id,task);task.finally(()=>pendingAssets.delete(photo.id)).catch(()=>{});return task;
+}
+// GA37: grid uses thumbnail + 2048px medium when available; the full-size q95 is only for the viewer/zoom/slideshow.
+function applySource(img,p){const thumb=`${p.image} ${Math.round(400*p.width/Math.max(p.width,p.height))}w`;img.srcset=p.medium&&p.mediumWidth?`${thumb}, ${p.medium} ${p.mediumWidth}w`:`${thumb}, ${p.full} ${p.width}w`;img.src=p.image;}
+const desktopMedia=matchMedia('(min-width:901px)');
+let selecting=false,selected=new Set(),viewer=null,scope=[];
+const icon=path=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const chevronIcon=icon('<path d="m9 5 7 7-7 7"/>').replace('<svg ','<svg class="pswp__icn" ');
+const playIcon=icon('<path d="m9 5 11 7-11 7Z"/>'),pauseIcon=icon('<path d="M9 5v14M15 5v14"/>');
+const slideDuration=4500;
+let playing=false,playTimer=null,progressFrame=null,playRemaining=slideDuration,playStarted=0,playIndex=-1,playGeneration=0;
+function storyPadding(viewport){const width=viewport?.x||document.documentElement.clientWidth;const left=(width-innerWidth*.75)/2+32;return desktopMedia.matches?{top:64,bottom:64,left,right:left}:{top:0,bottom:0,left:0,right:0};}
+function updateStory(){if(!viewer?.element)return;
+ const caption=viewer.element.querySelector('.gp-story-caption'),slide=viewer.currSlide;
+const count=viewer.element.querySelector('.gp-story-count');const countText=`${viewer.currIndex+1} / ${photos.length}`;if(count&&count.textContent!==countText)count.textContent=countText;
+ const previous=viewer.element.querySelector('.gp-story-prev'),next=viewer.element.querySelector('.gp-story-next');if(previous)previous.disabled=viewer.currIndex===0;if(next)next.disabled=viewer.currIndex===photos.length-1;
+ const elapsed=playStarted?performance.now()-playStarted:0,progress=Math.min(1,Math.max(0,1-(playRemaining-elapsed)/slideDuration));
+ // Photo progress can pause; the opening title continues on its own document clock.
+ if(caption&&slide){if(viewer.currIndex!==Number(caption.dataset.openingIndex))caption.dataset.dismissed='true';const hidden=caption.dataset.dismissed==='true'||slide.currZoomLevel>slide.zoomLevels.initial+.01;caption.hidden=hidden;viewer.element.querySelector('.gp-story-scrim').hidden=hidden;}
+ viewer.element.querySelectorAll('.gp-story-segment').forEach((segment,i)=>{segment.querySelector('i').style.transform=`scaleX(${i<viewer.currIndex?1:i===viewer.currIndex&&i===playIndex?progress:0})`;const current=i===viewer.currIndex?'step':'false';if(segment.getAttribute('aria-current')!==current)segment.setAttribute('aria-current',current);});
+}
+function stopPlayback(){playGeneration++;if(playStarted)playRemaining=Math.max(0,playRemaining-(performance.now()-playStarted));playStarted=0;playing=false;clearTimeout(playTimer);cancelAnimationFrame(progressFrame);playTimer=null;updatePlayback();updateStory();}
+function updatePlayback(){for(const b of viewer?.element?.querySelectorAll('.pswp__button--gp-play,.gp-story-play')||[]){b.innerHTML=playing?pauseIcon:playIcon;b.title=playing?'暫停輪播':'播放輪播';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(playing));}}
+function schedulePlayback(){const generation=++playGeneration;clearTimeout(playTimer);cancelAnimationFrame(progressFrame);if(!playing||!viewer)return;const instance=viewer,index=instance.currIndex;
+ if(playIndex!==index){playIndex=index;playRemaining=slideDuration;}else if(playStarted)playRemaining=Math.max(0,playRemaining-(performance.now()-playStarted));playStarted=0;updateStory();
+ const current=()=>generation===playGeneration&&playing&&viewer===instance&&instance.currIndex===index;
+ const ready=async()=>{if(!current())return;const content=instance.currSlide?.content,img=content?.element;
+  if(content?.state==='error'){stopPlayback();return;}
+  if(!img?.complete||!img.naturalWidth){playTimer=setTimeout(ready,250);return;}
+  try{await img.decode();}catch{if(current())stopPlayback();return;}if(!current())return;
+  playStarted=performance.now();const tick=()=>{if(!current())return;updateStory();progressFrame=requestAnimationFrame(tick);};tick();
+  playTimer=setTimeout(()=>{if(!current())return;playRemaining=0;playStarted=0;if(instance.currIndex>=photos.length-1){stopPlayback();return;}storyStep(1);},playRemaining);
+ };ready();
+}
+// Keep the previous full photo during loading, then dissolve over the new one.
+function storyStep(direction){if(!viewer)return;const instance=viewer,next=instance.currIndex+direction;if(next<0||next>=photos.length)return;
+ instance.element.querySelector('.gp-story-transition')?.remove();
+ const current=instance.currSlide?.content?.element;let overlay;
+ if(desktopMedia.matches&&instance.element.classList.contains('gp-story')&&current?.naturalWidth&&!matchMedia('(prefers-reduced-motion: reduce)').matches){overlay=document.createElement('div');overlay.className='gp-story-transition';overlay.setAttribute('aria-hidden','true');const img=document.createElement('img');img.src=current.currentSrc||current.src;img.alt='';overlay.append(img);instance.element.append(overlay);}
+ instance.goTo(next);
+ if(overlay){const img=instance.currSlide?.content?.element;Promise.resolve(img?.decode()).catch(()=>{}).then(()=>{if(viewer!==instance||!overlay.isConnected)return;const animation=overlay.animate([{opacity:1},{opacity:0}],{duration:300,easing:'linear'});animation.onfinish=()=>overlay.remove();});}
+}
+function togglePlayback(){if(playing)stopPlayback();else startPlayback();}
+function clearStoryFeedback(){const feedback=viewer?.element?.querySelector('.gp-story-feedback');feedback?.feedbackAnimation?.cancel();}
+function togglePhotoPlayback(){
+ togglePlayback();const feedback=viewer?.element?.querySelector('.gp-story-feedback');if(!feedback)return;
+ clearStoryFeedback();feedback.dataset.action=playing?'play':'pause';
+ feedback.innerHTML=playing?playIcon:icon('<path d="M5 5h5v14H5zM14 5h5v14h-5z"/>');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ feedback.feedbackAnimation=feedback.animate([{opacity:1,transform:reduced?'none':'scale(.9)',offset:0},{opacity:1,transform:'none',offset:.25},{opacity:0,transform:reduced?'none':'scale(1.15)',offset:1}],{duration:650,easing:'ease-out'});
+}
+function startPlayback(){if(!viewer||document.hidden)return;playing=true;if(viewer.currIndex===photos.length-1&&playRemaining<=0)viewer.goTo(0);updatePlayback();schedulePlayback();}
+function mountStory(instance){
+ const toolbar=document.createElement('div');toolbar.className='gp-story-toolbar';
+ const close=document.createElement('button');close.className='gp-story-close';close.setAttribute('aria-label','關閉輪播');close.innerHTML=icon('<path d="m6 6 12 12M18 6 6 18"/>');close.onclick=()=>instance.close();
+ const progress=document.createElement('div');progress.className='gp-story-progress';progress.setAttribute('role','group');progress.setAttribute('aria-label','輪播進度');
+ photos.forEach((p,i)=>{const segment=document.createElement('span');segment.className='gp-story-segment';segment.setAttribute('aria-label',`第 ${i+1} 張`);segment.append(document.createElement('i'));progress.append(segment);});
+ const play=document.createElement('button');play.className='gp-story-play';play.onclick=togglePhotoPlayback;const heading=document.createElement('span');heading.className='gp-story-heading';heading.textContent=root.querySelector('.gp-cover-title h1').textContent;toolbar.append(close,heading,progress,play);
+ const caption=document.createElement('div');caption.className='gp-story-caption';caption.dataset.openingIndex=instance.currIndex;
+ const title=document.createElement('span');title.textContent=root.querySelector('.gp-cover-title h1').textContent;caption.append(title);
+ const scrim=document.createElement('div');scrim.className='gp-story-scrim';scrim.setAttribute('aria-hidden','true');
+ const fadeFrames=(start,end)=>[{opacity:0,offset:0},{opacity:0,offset:start/4450},{opacity:1,offset:end/4450},{opacity:1,offset:4000/4450},{opacity:0,offset:1}];
+ const motion=title.animate([{transform:'translateY(68px)'},{transform:'translateY(0)'}],{delay:450,duration:450,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'});
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)motion.cancel();
+ caption.storyAnimations=[title.animate(fadeFrames(600,825),{duration:4450,fill:'both'}),scrim.animate(fadeFrames(450,900),{duration:4450,fill:'both'}),...(motion.playState==='idle'?[]:[motion])];
+ for(const animation of caption.storyAnimations){animation.pause();animation.currentTime=0;}
+ const footer=document.createElement('div');footer.className='gp-story-footer';
+ const count=document.createElement('span');count.className='gp-story-count';count.setAttribute('role','status');footer.append(count);
+ for(const direction of ['prev','next']){const button=document.createElement('button');button.className='gp-story-'+direction;button.setAttribute('aria-label',direction==='prev'?'上一張':'下一張');button.innerHTML=icon('<path d="m9 5 7 7-7 7"/>');button.onclick=()=>{stopPlayback();storyStep(direction==='prev'?-1:1);};footer.append(button);}
+ const feedback=document.createElement('div');feedback.className='gp-story-feedback';feedback.setAttribute('aria-hidden','true');
+ const panel=document.createElement('div');panel.className='gp-story-panel';panel.setAttribute('aria-hidden','true');
+ const album=document.createElement('button');album.className='gp-story-album';album.textContent='查看相簿';album.onclick=()=>instance.close();
+ if(canDownload){const menu=document.createElement('details');menu.className='gp-story-menu';const summary=document.createElement('summary');summary.setAttribute('aria-label','輪播照片更多操作');summary.textContent='⋮';const download=document.createElement('button');download.textContent='下載原圖';download.onclick=()=>{menu.open=false;confirm([instance.currIndex]);};menu.append(summary,download);instance.element.append(menu);}
+ instance.element.append(panel,scrim,toolbar,caption,feedback,footer,album);
+ // Start once the opening image is ready, independently of play/pause controls.
+ const beginTitle=()=>{if(caption.storyStarted||!caption.isConnected||viewer!==instance||instance.currIndex!==Number(caption.dataset.openingIndex))return;
+  const image=instance.currSlide?.content?.element;if(!image?.complete||!image.naturalWidth)return;caption.storyStarted=true;
+  Promise.resolve(image.decode()).catch(()=>{}).then(()=>{if(!caption.isConnected||viewer!==instance||caption.dataset.dismissed==='true')return;const start=document.timeline.currentTime;for(const animation of caption.storyAnimations){animation.play();animation.startTime=start;}});
+ };
+ instance.on('loadComplete',beginTitle);instance.on('destroy',()=>{for(const animation of caption.storyAnimations)animation.cancel();});beginTitle();updatePlayback();updateStory();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPlayback();});
+const cover=photos.find(p=>p.height>p.width)||photos[0];
+// Presentation grouping only: server order and original files are never written.
+function groupPhotoRows(items){
+ const pending=[...items],rows=[],portrait=p=>p.height>p.width;
+ const tripleAt=start=>pending.length>=start+3&&pending.slice(start,start+3).every(portrait);
+ while(pending.length){
+  if(tripleAt(0)){rows.push(pending.splice(0,3));continue;}
+  if(!portrait(pending[0])&&tripleAt(1)){
+   const landscape=pending.findIndex((p,i)=>i>3&&!portrait(p));
+   if(landscape<0){rows.push(pending.splice(1,3));continue;}
+   const partner=pending.splice(landscape,1)[0];rows.push([pending.shift(),partner]);continue;
+  }
+  if(portrait(pending[0])){
+   const landscape=pending.findIndex(p=>!portrait(p));
+   if(landscape>=0){const partner=pending.splice(landscape,1)[0];rows.push([pending.shift(),partner]);}
+   else rows.push([pending.shift()]);
+  }else rows.push(pending.splice(0,Math.min(2,pending.length)));
+ }
+ return rows;
+}
+const mobileRows=groupPhotoRows(photos);
+photos.splice(0,photos.length,...mobileRows.flat());
+
+root.innerHTML=`<header><div class="gp-normal-tools"><a href="/wedding/gallery/" aria-label="返回所有相簿">${icon('<path d="M19 12H5m7-7-7 7 7 7"/>')}</a>${canDownload?'':'<span>只限瀏覽</span>'}</div><div class="gp-selection" hidden><button id="gp-cancel" aria-label="取消所有選取">×</button><span id="gp-count" role="status"></span><details><summary aria-label="已選照片的更多操作">更多 ⋮</summary><div><button id="gp-batch" disabled>下載</button></div></details></div></header><div class="gp-cover" style="--gp-cover-ratio:${cover?cover.width/cover.height:1}">${cover?'<img alt="相簿封面">':''}${photos.length?`<button id="gp-play" aria-label="播放相簿輪播" title="播放相簿輪播">${playIcon}</button>`:''}<div class="gp-cover-title"><h1>${escapeHTML(boot.album.title)}</h1><p>${photos.length} 張照片</p><span class="gp-private">僅限受邀家庭成員</span></div></div>${bulkEnabled?'<div class="gp-actions"><button id="gp-select">選取照片</button><button id="gp-download">下載整本相簿</button></div>':''}<div class="gp-grid" aria-label="相簿照片"></div><p class="gp-status" role="status" aria-live="polite"></p>`;
+const grid=root.querySelector('.gp-grid'),status=root.querySelector('.gp-status');
+const desktopTools=document.createElement('div');desktopTools.className='gp-desktop-tools';
+const desktopPlay=document.createElement('button');desktopPlay.id='gp-desktop-play';desktopPlay.innerHTML=playIcon;desktopPlay.title='播放相簿輪播';desktopPlay.setAttribute('aria-label',desktopPlay.title);desktopPlay.onclick=()=>open(0,true);desktopTools.append(desktopPlay);
+if(bulkEnabled){const menu=document.createElement('details');menu.id='gp-album-menu';menu.innerHTML='<summary aria-label="相簿更多操作">⋮</summary><div><button data-album-action="download">全部下載</button><button data-album-action="select">選取照片</button></div>';menu.onclick=e=>{const action=e.target.dataset.albumAction;if(!action)return;menu.open=false;root.querySelector(action==='select'?'#gp-select':'#gp-download').click();};desktopTools.append(menu);}
+root.querySelector('.gp-normal-tools').append(desktopTools);
+root.querySelector('#gp-play')?.addEventListener('click',()=>open(0,true));
+photos.forEach((p,i)=>{
+ const card=document.createElement('article');card.className='gp-photo';card.dataset.index=i;card.dataset.photoId=p.id;
+ const button=document.createElement('button');button.className='gp-open';button.setAttribute('aria-label','查看 '+p.name);
+ const img=document.createElement('img');img.alt=p.name;img.loading='lazy';img.decoding='async';button.append(img);button.onclick=()=>{if(selecting)toggle(i);else open(i);};card.append(button);
+ if(bulkEnabled){const label=document.createElement('label');label.className='gp-pick';const input=document.createElement('input');input.type='checkbox';input.className='gp-mark';input.setAttribute('aria-label','選取 '+p.name);input.onchange=()=>toggle(i);label.append(input);card.append(label);}
+ const peek=document.createElement('button');peek.className='gp-peek';peek.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="M14.5 14.5 20 20M7 10h6M10 7v6"></path></svg>';peek.setAttribute('aria-label','放大查看 '+p.name);peek.onclick=()=>open(i);card.append(peek);grid.append(card);
+});
+const cards=[...grid.children];let rowSignature='';
+function desktopRows(items,width){const rows=[];let start=0;while(start<items.length){let sum=0,best=1,score=Infinity;for(let count=1;count<=Math.min(8,items.length-start);count++){sum+=items[start+count-1].width/items[start+count-1].height;const height=(width-4*(count-1))/sum;const distance=Math.abs(Math.log(height/320))+(count===1?.25:0);if(distance<score){score=distance;best=count;}}rows.push(items.slice(start,start+best));start+=best;}return rows;}
+function layout(){if(root.closest('[hidden]'))return;const width=grid.clientWidth,target=desktopMedia.matches?320:width<600?185:270,gap=parseFloat(getComputedStyle(grid).rowGap)||4;const rows=desktopMedia.matches?desktopRows(photos,width):mobileRows,signature=rows.map(row=>row.length).join(',');
+ if(signature!==rowSignature){rowSignature=signature;grid.replaceChildren();let index=0;for(const row of rows){const element=document.createElement('div');element.className='gp-row';for(const p of row)element.append(cards[index++]);grid.append(element);}}
+ root.querySelector('.gp-cover').hidden=selecting&&!desktopMedia.matches;
+ let i=0;for(const row of rows){const sum=row.reduce((n,p)=>n+p.width/p.height,0),height=(width-gap*(row.length-1))/sum,h=(row.length===1||desktopMedia.matches&&row===rows[rows.length-1])?Math.min(target,height):height;
+  for(const p of row){const card=cards[i++];card.style.width=(h*p.width/p.height-.03)+'px';card.style.height=h+'px';const img=card.querySelector('.gp-open img');img.sizes=card.style.width;if(!img.srcset&&p.image)applySource(img,p);}
+ }
+}
+new ResizeObserver(layout).observe(grid);
+function keepPosition(change){const anchor=[...grid.children].find(el=>el.getBoundingClientRect().bottom>64);const before=anchor?.getBoundingClientRect().top;change();if(anchor&&Number.isFinite(before))scrollBy(0,anchor.getBoundingClientRect().top-before);}
+function syncViewerSelection(){if(!viewer?.element)return;const pick=viewer.element.querySelector('.pswp__button--gp-pick'),count=viewer.element.querySelector('.pswp__gp-selected');if(pick){const checked=selected.has(viewer.currIndex);pick.textContent=checked?'已選取 ✓':'選取 ○';pick.setAttribute('aria-pressed',String(checked));}if(count)count.textContent='已選取 '+selected.size+' 張';}
+function renderSelection(){keepPosition(()=>{root.classList.toggle('selecting',selecting);root.querySelector('.gp-normal-tools').hidden=selecting;root.querySelector('.gp-selection').hidden=!selecting;root.querySelector('.gp-cover').hidden=selecting&&!desktopMedia.matches;const actions=root.querySelector('.gp-actions');if(actions)actions.hidden=selecting;for(const [i,card] of cards.entries()){card.classList.toggle('selected',selected.has(i));const checkbox=card.querySelector('input');if(checkbox)checkbox.checked=selected.has(i);}root.querySelector('#gp-count').textContent='已選取 '+selected.size+' 張相片';root.querySelector('#gp-batch').disabled=selected.size<2;const menu=root.querySelector('.gp-selection details');menu.hidden=selected.size<2;if(menu.hidden)menu.open=false;});syncViewerSelection();}
+function toggle(i){if(!canDownload||!bulkEnabled)return;selecting=true;if(selected.has(i))selected.delete(i);else selected.add(i);renderSelection();}
+if(bulkEnabled){root.querySelector('#gp-select').onclick=()=>{selecting=true;selected.clear();renderSelection();};root.querySelector('#gp-cancel').onclick=()=>{selecting=false;selected.clear();root.querySelector('.gp-selection details').open=false;renderSelection();};root.querySelector('#gp-batch').onclick=()=>{root.querySelector('.gp-selection details').open=false;confirm([...selected]);};root.querySelector('#gp-download').onclick=()=>confirm(photos.map((p,i)=>i));}
+const dialog=document.createElement('dialog');dialog.className='gp-dialog';dialog.innerHTML='<h2>下載前，請先確認</h2><p class="gp-scope"></p><p>照片僅供家庭成員私人保存與欣賞；未經相關當事人同意，請勿公開發布、轉傳至家庭範圍外或作商業使用。</p><label><input type="checkbox">我已閱讀並同意私人使用範圍。</label><p class="gp-error" role="alert"></p><div class="gp-buttons"><button class="gp-no">取消</button><button class="gp-yes" disabled>同意並下載</button></div>';document.body.append(dialog);
+function confirm(ids){if(!canDownload||!ids.length)return;stopPlayback();scope=ids;dialog.querySelector('.gp-scope').textContent=ids.length===1?photos[ids[0]].name:ids.length+' 張原圖，將打包成一個 ZIP（約 '+formatBytes(ids.reduce((n,i)=>n+photos[i].size,0))+'）';dialog.querySelector('input').checked=false;dialog.querySelector('.gp-yes').disabled=true;dialog.querySelector('.gp-error').textContent='';dialog.showModal();}
+dialog.querySelector('input').onchange=e=>dialog.querySelector('.gp-yes').disabled=!e.target.checked;dialog.querySelector('.gp-no').onclick=()=>dialog.close();dialog.addEventListener('close',()=>viewer?.element?.focus({preventScroll:true}));
+dialog.querySelector('.gp-yes').onclick=async()=>{const button=dialog.querySelector('.gp-yes');button.disabled=true;try{if(scope.length>1){await startArchive(scope);dialog.close();return;}const response=await fetch('/wedding/gallery/api/download.php',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({photo_id:photos[scope[0]].id,accepted:true,terms_version:'2026-12-12-v1'})}),r=await response.json();if(!response.ok||!r.ok)throw Error(r.error||'下載失敗');const a=document.createElement('a');a.href=r.data.url;a.rel='noreferrer';document.body.append(a);a.click();a.remove();dialog.close();status.textContent='已發出原圖下載授權。';}catch(error){dialog.querySelector('.gp-error').textContent=error.message;button.disabled=false;}};
+let opening=false;
+async function open(index,autoplay=false){if(viewer||opening||!photos[index])return;opening=true;try{await authorize(photos[index]);const {default:PhotoSwipe}=await import('/wedding/assets/vendor/photoswipe/photoswipe.esm.min.js');viewer=new PhotoSwipe({dataSource:photos.map(p=>({src:p.full,width:p.width,height:p.height,alt:p.name,photoId:p.id})),index,mainClass:'gp-swipe'+(autoplay?' gp-story':'')+(selecting?' gp-selection-viewer':''),bgOpacity:1,showHideAnimationType:'fade',initialZoomLevel:'fit',secondaryZoomLevel:1,maxZoomLevel:2,loop:false,wheelToZoom:true,imageClickAction:autoplay?togglePhotoPlayback:false,tapAction:autoplay?((point,event)=>{if(event.target.closest('.pswp__img'))togglePhotoPlayback();}):false,doubleTapAction:false,bgClickAction:false,arrowPrevSVG:chevronIcon,arrowNextSVG:chevronIcon,closeTitle:'返回相簿',zoomTitle:'放大或縮小',arrowPrevTitle:'上一張',arrowNextTitle:'下一張',paddingFn:viewport=>autoplay?storyPadding(viewport):({top:desktopMedia.matches?0:60,bottom:desktopMedia.matches?0:60,left:innerWidth<600?44:52,right:innerWidth<600?44:52})});
+const instance=viewer,retriedImages=new Set();
+// Authorize each slide right before PhotoSwipe loads it (neighbours, long stays, slideshow).
+instance.on('contentLoadImage',event=>{const {content,isLazy}=event,photo=photoById.get(content.data.photoId);if(!photo)return;
+ if(photo.authorizedUntil>Date.now()&&photo.full){content.data.src=photo.full;return;}
+ event.preventDefault();authorize(photo).then(p=>{content.data.src=p.full;if(viewer===instance&&content.element)content.loadImage(isLazy);}).catch(()=>{if(viewer===instance)content.onError();});});
+instance.on('loadError',({content})=>{const photo=photoById.get(content.data.photoId);if(!photo||retriedImages.has(photo.id)||viewer!==instance)return;retriedImages.add(photo.id);photo.authorizedUntil=0;instance.refreshSlideContent(content.index);});
+instance.on('uiRegister',()=>instance.ui.registerElement({name:'gp-play',order:9,isButton:true,tagName:'button',html:playIcon,title:'播放輪播',onClick:()=>{if(playing)stopPlayback();else startPlayback();}}));
+instance.on('afterInit',()=>{playIndex=-1;playRemaining=slideDuration;playStarted=0;if(autoplay)mountStory(instance);updatePlayback();if(autoplay)startPlayback();});
+let touchOrigin=null;
+instance.on('pointerDown',e=>{const event=e.originalEvent;if(event?.target?.closest('button'))return;if(autoplay)touchOrigin={x:event.clientX,y:event.clientY};else stopPlayback();});
+instance.on('pointerMove',e=>{if(autoplay&&touchOrigin&&Math.hypot(e.originalEvent.clientX-touchOrigin.x,e.originalEvent.clientY-touchOrigin.y)>8)stopPlayback();});
+instance.on('zoomPanUpdate',()=>{if(instance.currSlide?.currZoomLevel>instance.currSlide?.zoomLevels.initial+.01)stopPlayback();updateStory();});
+instance.on('resize',()=>{instance.element.querySelector('.gp-story-transition')?.remove();updateStory();});
+// Mobile browser chrome/device metrics may settle after the first resize event.
+let viewportFrame=0;
+const syncViewport=()=>{cancelAnimationFrame(viewportFrame);viewportFrame=requestAnimationFrame(()=>{viewportFrame=requestAnimationFrame(()=>{
+ if(viewer!==instance||instance.isDestroying||!instance.element?.isConnected)return;
+ if(instance.viewportSize.x!==document.documentElement.clientWidth||instance.viewportSize.y!==innerHeight)instance.updateSize(true);
+ });});};
+window.addEventListener('resize',syncViewport);window.visualViewport?.addEventListener('resize',syncViewport);
+instance.on('destroy',()=>{cancelAnimationFrame(viewportFrame);window.removeEventListener('resize',syncViewport);window.visualViewport?.removeEventListener('resize',syncViewport);});
+instance.on('close',()=>{clearStoryFeedback();stopPlayback();});
+if(canDownload&&selecting)instance.on('uiRegister',()=>{
+ instance.ui.registerElement({name:'gp-selected',order:7,isButton:false,tagName:'span',html:'已選取 '+selected.size+' 張'});
+ instance.ui.registerElement({name:'gp-pick',order:8,isButton:true,tagName:'button',html:'選取 ○',title:'選取這張照片',onClick:()=>toggle(instance.currIndex)});
+});
+
+if(canDownload)instance.on('uiRegister',()=>instance.ui.registerElement({name:'gp-more',order:20,isButton:true,tagName:'button',html:'更多 ⋮',title:'更多操作',onClick:()=>{let menu=instance.element.querySelector('.gp-view-menu');if(!menu){menu=document.createElement('div');menu.className='gp-view-menu';const b=document.createElement('button');b.textContent='下載原圖';b.onclick=()=>{menu.hidden=true;confirm([instance.currIndex]);};menu.append(b);instance.element.append(menu);}else menu.hidden=!menu.hidden;}}));
+instance.on('change',()=>{clearStoryFeedback();for(const menu of instance.element.querySelectorAll('.gp-story-menu[open]'))menu.open=false;if(!playing&&playIndex!==instance.currIndex){playIndex=instance.currIndex;playRemaining=slideDuration;playStarted=0;}schedulePlayback();updateStory();syncViewerSelection();const menu=instance.element.querySelector('.gp-view-menu');if(menu)menu.hidden=true;});instance.on('destroy',()=>{stopPlayback();const last=instance.currIndex;viewer=null;(autoplay?root.querySelector(desktopMedia.matches?'#gp-desktop-play':'#gp-play'):cards[last]?.querySelector('.gp-open'))?.focus({preventScroll:true});});instance.init();syncViewerSelection();
+}catch(error){status.textContent='照片暫時無法載入，請重新整理後再試。';}finally{opening=false;}}
+root.addEventListener('click',e=>{if(!e.target.closest('details'))for(const details of root.querySelectorAll('details[open]'))details.open=false;});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menus=[...root.querySelectorAll('details[open]'),...(viewer?.element?.querySelectorAll('.gp-story-menu[open]')||[])],viewMenu=viewer?.element?.querySelector('.gp-view-menu:not([hidden])');if(menus.length||viewMenu){e.preventDefault();e.stopImmediatePropagation();for(const menu of menus)menu.open=false;if(viewMenu)viewMenu.hidden=true;}},true);
+desktopMedia.addEventListener('change',()=>{layout();});
+renderSelection();layout();
+if(!photos.length){desktopPlay.disabled=true;status.textContent='此相簿目前沒有照片。';}
+// GA36: real ZIP downloads — background job, progress polling, re-authorized download.
+const termsVersion='2026-12-12-v1';
+const formatBytes=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':Math.max(1,Math.round(n/1e6))+' MB';
+const archivePanel=document.createElement('div');archivePanel.className='gp-archive';archivePanel.hidden=true;archivePanel.setAttribute('role','status');archivePanel.setAttribute('aria-live','polite');
+archivePanel.innerHTML='<div class="gp-archive-text"><strong></strong><span></span></div><div class="gp-archive-bar" aria-hidden="true"><i></i></div><div class="gp-archive-actions"><button class="gp-archive-go" hidden>下載 ZIP</button><button class="gp-archive-retry" hidden>重新打包</button><button class="gp-archive-close" aria-label="關閉 ZIP 狀態">×</button></div>';
+document.body.append(archivePanel);
+let archiveJob=null,archiveScope=null,archiveTimer=null,archiveFailures=0;
+async function archiveRequest(body){const response=await fetch('/wedding/gallery/api/archive.php',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)});
+ if(response.status===401){location.assign('/wedding/gallery/login.php');throw Error('請重新登入');}
+ const r=await response.json().catch(()=>({}));if(!response.ok||!r.ok)throw Error(r.error||'ZIP 暫時無法處理');return r.data;}
+function renderArchive(job,note=''){archiveJob=job;archivePanel.hidden=false;archivePanel.dataset.state=job.status;
+ const [title,detail]=archivePanel.querySelectorAll('.gp-archive-text>*'),bar=archivePanel.querySelector('.gp-archive-bar'),size=formatBytes(job.bytes);
+ archivePanel.querySelector('.gp-archive-go').hidden=job.status!=='done';archivePanel.querySelector('.gp-archive-retry').hidden=!['failed','expired'].includes(job.status);bar.hidden=!['queued','running'].includes(job.status);
+ if(job.status==='queued'){title.textContent='正在準備 ZIP';detail.textContent=`${job.count} 張 · 約 ${size} · 排隊中`;}
+ else if(job.status==='running'){title.textContent='正在準備 ZIP';detail.textContent=`已完成 ${job.done} / ${job.count} 張 · 約 ${size}`;}
+ else if(job.status==='done'){title.textContent='ZIP 已準備好';detail.textContent=`${job.count} 張 · ${size} · 1 小時內可下載`;}
+ else if(job.status==='expired'){title.textContent='ZIP 已過期';detail.textContent='請重新打包後下載。';}
+ else{title.textContent='ZIP 準備失敗';detail.textContent=job.error||'請重新打包。';}
+ bar.querySelector('i').style.transform=`scaleX(${job.count?Math.min(1,job.done/job.count):0})`;if(note)detail.textContent=note;}
+function pollArchive(){clearTimeout(archiveTimer);if(!archiveJob||!['queued','running'].includes(archiveJob.status))return;
+ archiveTimer=setTimeout(async()=>{try{const response=await fetch('/wedding/gallery/api/archive.php?id='+encodeURIComponent(archiveJob.id),{credentials:'same-origin',cache:'no-store'});
+  if(response.status===401){location.assign('/wedding/gallery/login.php');return;}const r=await response.json();if(!response.ok||!r.ok)throw Error(r.error);archiveFailures=0;renderArchive(r.data);}
+  catch{archiveFailures++;renderArchive(archiveJob,'連線不穩，持續確認進度中…');}pollArchive();},Math.min(10000,2000*(1+archiveFailures)));}
+async function startArchive(indexes){const all=indexes.length===photos.length,body={action:'create',album_id:boot.album.id,accepted:true,terms_version:termsVersion,all};if(!all)body.photo_ids=indexes.map(i=>photos[i].id);
+ const job=await archiveRequest(body);archiveScope=[...indexes];renderArchive(job);pollArchive();if(selecting){selecting=false;selected.clear();renderSelection();}}
+archivePanel.querySelector('.gp-archive-go').onclick=async e=>{const button=e.currentTarget;button.disabled=true;try{const r=await archiveRequest({action:'download',job_id:archiveJob.id});const a=document.createElement('a');a.href=r.url;a.rel='noreferrer';document.body.append(a);a.click();a.remove();renderArchive(archiveJob,'已發出 ZIP 下載授權，請留意瀏覽器的下載項目。');}
+ catch(error){renderArchive({...archiveJob,status:/過期/.test(error.message)?'expired':'failed',error:error.message});}finally{button.disabled=false;}};
+archivePanel.querySelector('.gp-archive-retry').onclick=async e=>{if(!archiveScope)return;const button=e.currentTarget;button.disabled=true;try{await startArchive(archiveScope);}catch(error){renderArchive({...archiveJob,status:'failed',error:error.message});}finally{button.disabled=false;}};
+archivePanel.querySelector('.gp-archive-close').onclick=()=>{clearTimeout(archiveTimer);archivePanel.hidden=true;};
+
+// Grid images: authorize when near the viewport; one silent re-authorization if a signed URL has expired.
+const thumbObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;thumbObserver.unobserve(entry.target);
+ const img=entry.target,photo=photos[Number(img.closest('[data-index]').dataset.index)];
+ authorize(photo).then(p=>{img.onerror=()=>{img.onerror=null;authorize(p,true).then(q=>applySource(img,q)).catch(()=>{img.removeAttribute('srcset');img.removeAttribute('src');});};applySource(img,p);}).catch(()=>{img.closest('.gp-photo')?.classList.add('gp-failed');});}},{rootMargin:'300px 0px'});
+for(const card of cards)thumbObserver.observe(card.querySelector('.gp-open img'));
+const coverImage=root.querySelector('.gp-cover>img');
+// GA38: covers use the 2048px medium when available.
+if(coverImage&&cover)authorize(cover).then(p=>{coverImage.onerror=()=>{coverImage.onerror=null;authorize(p,true).then(q=>{coverImage.src=q.medium||q.full;}).catch(()=>{});};coverImage.src=p.medium||p.full;}).catch(()=>{status.textContent='封面暫時無法載入，仍可瀏覽照片。';});
+// GA39: like Google Photos, keep the spinner until the first screen is ready, then reveal the whole page at once (max 1.5s).
+const routeSpinner=document.querySelector('.gallery-route-spinner');
+const imageReady=img=>new Promise(done=>{const ok=()=>img.getAttribute('src')&&img.complete&&img.naturalWidth>0;if(ok())return done();const timer=setInterval(()=>{if(ok()||img.closest('.gp-failed')){clearInterval(timer);done();}},50);setTimeout(()=>{clearInterval(timer);done();},1600);});
+requestAnimationFrame(()=>{const firstScreen=[...root.querySelectorAll('.gp-open img')].filter(i=>i.getBoundingClientRect().top<innerHeight).slice(0,12);
+ if(coverImage&&coverImage.getBoundingClientRect().height>0)firstScreen.push(coverImage);
+ let revealed=false;const reveal=()=>{if(revealed)return;revealed=true;root.classList.add('gp-ready');routeSpinner?.classList.remove('show');};
+ Promise.all(firstScreen.map(imageReady)).then(reveal);setTimeout(reveal,1500);});
+})();

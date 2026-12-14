@@ -82,4 +82,20 @@ if ! apache2ctl -t; then
     echo "[wedding] Apache 設定檢查失敗，容器不啟動" >&2
     exit 1
 fi
+if [ "${GALLERY_WORKER_ENABLED:-false}" = true ]; then
+    if ! php -r 'require "/var/www/html/wedding/includes/gallery/config.php"; gallery_writer_config();'; then
+        echo '[wedding] 相簿背景處理設定不完整，停止啟動' >&2
+        exit 1
+    fi
+    su -s /bin/sh www-data -c 'php /var/www/html/wedding/bin/gallery_worker.php' &
+    GALLERY_PID=$!
+    docker-php-entrypoint "$@" &
+    WEB_PID=$!
+    stop_gallery(){ kill -TERM "$GALLERY_PID" "$WEB_PID" 2>/dev/null || true; wait "$GALLERY_PID" "$WEB_PID" 2>/dev/null || true; }
+    trap 'stop_gallery; exit 0' TERM INT
+    while kill -0 "$GALLERY_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do sleep 2; done
+    stop_gallery
+    echo '[wedding] 網頁或相簿背景處理停止，容器結束以便重新啟動' >&2
+    exit 1
+fi
 exec docker-php-entrypoint "$@"

@@ -51,3 +51,35 @@ SELECT 'cake_extras' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR
 SELECT 'cake_logs' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR '\n')) AS fp,(COUNT(*)=0 OR CHAR_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR '\n'))=SUM(CHAR_LENGTH(r))+COUNT(*)-1) AS complete FROM (SELECT *,CONCAT_WS('|',IFNULL(`id`,'<NULL>'),IFNULL(`wedding_id`,'<NULL>'),IFNULL(`guest_id`,'<NULL>'),IFNULL(`guest_name`,'<NULL>'),IFNULL(`user_id`,'<NULL>'),IFNULL(`actor_name`,'<NULL>'),IFNULL(`action`,'<NULL>'),IFNULL(`old_value`,'<NULL>'),IFNULL(`new_value`,'<NULL>'),IFNULL(`reason`,'<NULL>'),IFNULL(`source`,'<NULL>'),IFNULL(`created_at`,'<NULL>')) AS r FROM cake_logs) x;
 -- G30 budget sub-items (use the archived check file for pre-G30 backups).
 SELECT 'budget_details' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR '\n')) AS fp,(COUNT(*)=0 OR CHAR_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR '\n'))=SUM(CHAR_LENGTH(r))+COUNT(*)-1) AS complete,SUM(orphan) AS orphans FROM (SELECT d.id,CONCAT_WS('|',d.id,d.wedding_id,d.item_id,d.name,d.unit_price,d.quantity,d.paid_amount,d.sort_order) AS r,(b.id IS NULL) AS orphan FROM budget_details d LEFT JOIN budget_items b ON b.id=d.item_id AND b.wedding_id=d.wedding_id) x;
+
+-- GA1 optional gallery fingerprints: safe before migration; all tables verified after install.
+SET SESSION group_concat_max_len=16777216;
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_albums'),'SELECT ''gallery_albums'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(id,wedding_id,title,description,cover_photo_id,event_date,sort_order,status,created_at,updated_at) AS CHAR) AS r FROM gallery_albums) x','SELECT ''gallery_albums'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
+-- GA2 optional resumable job receipts; includes leases and payload for restore checks.
+SET @gallery_jobs_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_jobs'),'SELECT ''gallery_jobs'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(id,wedding_id,album_id,kind,payload,status,attempts,lease_token,lease_until,result_photo_id,last_error,created_by,created_at,updated_at) AS CHAR) AS r FROM gallery_jobs) x','SELECT ''gallery_jobs'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_jobs_stmt FROM @gallery_jobs_check;
+EXECUTE gallery_jobs_stmt;
+DEALLOCATE PREPARE gallery_jobs_stmt;
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_photos'),'SELECT ''gallery_photos'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(id,album_id,original_name,original_key,thumbnail_key,preview_key,mime_type,file_size,sha256,thumbnail_sha256,preview_sha256,profile,width,height,thumbnail_width,thumbnail_height,preview_width,preview_height,medium_key,medium_sha256,medium_width,medium_height,taken_at,sort_order,status,created_at) AS CHAR) AS r FROM gallery_photos) x','SELECT ''gallery_photos'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_members'),'SELECT ''gallery_members'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(id,wedding_id,account,display_name,password_hash,status,auth_version,created_at,updated_at) AS CHAR) AS r FROM gallery_members) x','SELECT ''gallery_members'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_album_acl'),'SELECT ''gallery_album_acl'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY album_id,member_id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY album_id,member_id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(album_id,member_id,can_download,created_at,updated_at) AS CHAR) AS r FROM gallery_album_acl) x','SELECT ''gallery_album_acl'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_download_logs'),'SELECT ''gallery_download_logs'' AS t,COUNT(*) AS n,MD5(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~'')) AS fp,(COUNT(*)=0 OR OCTET_LENGTH(GROUP_CONCAT(r ORDER BY id SEPARATOR ''~''))=SUM(OCTET_LENGTH(r))+(COUNT(*)-1)) AS complete FROM (SELECT *,CAST(JSON_ARRAY(id,member_id,album_id,resource_type,resource_id,terms_version,accepted_at,issued_at,expires_at) AS CHAR) AS r FROM gallery_download_logs) x','SELECT ''gallery_download_logs'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
+SET @gallery_check=IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('gallery_albums','gallery_photos','gallery_members','gallery_album_acl','gallery_download_logs'))=5,'SELECT ''gallery_relations'' AS t,(SELECT COUNT(*) FROM gallery_albums a LEFT JOIN weddings w ON w.id=a.wedding_id WHERE w.id IS NULL) AS albums,(SELECT COUNT(*) FROM gallery_photos p LEFT JOIN gallery_albums a ON a.id=p.album_id WHERE a.id IS NULL) AS photos,(SELECT COUNT(*) FROM gallery_albums a LEFT JOIN gallery_photos p ON p.id=a.cover_photo_id AND p.album_id=a.id WHERE a.cover_photo_id IS NOT NULL AND p.id IS NULL) AS covers,(SELECT COUNT(*) FROM gallery_album_acl c LEFT JOIN gallery_albums a ON a.id=c.album_id LEFT JOIN gallery_members m ON m.id=c.member_id WHERE a.id IS NULL OR m.id IS NULL OR a.wedding_id<>m.wedding_id OR c.can_download NOT IN(0,1)) AS acl','SELECT ''gallery_relations'' AS t,''not-installed-or-incomplete'' AS state');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;

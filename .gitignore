@@ -39,3 +39,17 @@ desktop.ini
 /assets/icons/icon-32.png
 /assets/images/hero-archway.jpg
 /assets/停車場平面圖.jpg
+
+# 家庭相簿：照片與批次產物均置專案外，以下防止常見誤放
+/GalleryBuild/
+/gallery-data/
+/originals/
+/build-gallery/
+/.venv/
+**/__pycache__/
+*.pyc
+manifest.jsonl
+manifest.upload.json
+prepare-failures.json
+*.env
+!*.env.example

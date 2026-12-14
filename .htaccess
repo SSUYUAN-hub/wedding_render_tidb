@@ -3,4 +3,4 @@
 <FilesMatch "^(\.env.*|Dockerfile|composer\.(json|lock)|.*\.(md|pem|key|log|sql|bak|sh|Dockerfile))$">
     Require all denied
 </FilesMatch>
-RedirectMatch 404 /(vendor|bin|tests|docker|deploy|secrets|_封存|sql檔案)(/|$)
+RedirectMatch 404 /(vendor|bin|includes|tests|docker|deploy|secrets|_封存|sql檔案)(/|$)

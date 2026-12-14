@@ -62,6 +62,11 @@ while IFS= read -r f; do
     *) echo "異常：未預期的檔案 $b"; BAD=1 ;;
   esac
 done < /tmp/files
+for gallery_table in gallery_albums gallery_photos gallery_members gallery_album_acl gallery_download_logs gallery_jobs; do
+  if awk -F '\t' -v t="$gallery_table" '$1==t && $3!="not-installed" {found=1} END{exit !found}' /bk/prod_check.txt; then
+    TABLES="$TABLES $gallery_table"
+  fi
+done
 for t in $TABLES; do
   grep -qx ".*/wedding\.$t-schema\.sql" /tmp/files || { echo "缺少結構檔：$t"; BAD=1; }
   # 資料檔數（TiDB Cloud 檔號規則未公開，例如 0000000010000，不檢查序號；完整性以官方檔案總數＋還原後指紋核對）

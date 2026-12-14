@@ -79,10 +79,11 @@ function closeSidebar(){
       ['wedding', 'ti-heart',       '婚禮資料',  '/wedding/pages/wedding.php'],
       ['account', 'ti-users-group', '帳號管理',  '/wedding/pages/account.php'],
     ];
+    if (env_bool('GALLERY_ENABLED', false)) $nav[] = ['gallery', 'ti-photo', '家庭相簿', '/wedding/pages/gallery.php'];
     $current = basename($_SERVER['PHP_SELF'], '.php');
     foreach ($nav as [$key, $icon, $label, $href]):
       // W1：婚禮資料不是功能權限，只看是否為最高權限
-      if ($key === 'wedding' ? !isAdmin() : !hasPermission($key)) continue;
+      if (in_array($key, ['wedding', 'gallery'], true) ? !isAdmin() : !hasPermission($key)) continue;
       $active = ($current === $key || ($key === 'seats' && $current === 'seat_queue') || ($key === 'guests' && $current === 'guests_import')) ? ' active' : '';
     ?>
     <a class="nav-item<?= $active ?>" href="<?= $href ?>">

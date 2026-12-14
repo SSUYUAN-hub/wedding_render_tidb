@@ -13,10 +13,20 @@ FROM base AS vendor
 COPY --from=composer:2.10.3 /usr/bin/composer /usr/bin/composer
 WORKDIR /build
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader \
+RUN --mount=type=secret,id=composer_ca \
+    if [ -s /run/secrets/composer_ca ]; then export COMPOSER_CAFILE=/run/secrets/composer_ca; fi \
+ && composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader \
  && composer check-platform-reqs --no-dev
 
 FROM base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-venv \
+ && python3 -m venv /opt/gallery-venv \
+ && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=secret,id=composer_ca \
+    if [ -s /run/secrets/composer_ca ]; then export PIP_CERT=/run/secrets/composer_ca; fi \
+ && /opt/gallery-venv/bin/pip install --no-cache-dir Pillow==12.0.0
+COPY docker/gallery/gallery_common.py docker/gallery/process_photo.py /opt/wedding-tools/docker/gallery/
 ENV PORT=8080 \
     SESSION_COOKIE_SECURE=1
 RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini
@@ -48,6 +58,7 @@ COPY api/ ./api/
 COPY assets/ ./assets/
 COPY includes/ ./includes/
 COPY pages/ ./pages/
+COPY gallery/ ./gallery/
 COPY bin/ ./bin/
 # 程式檔屬 root、網站帳號（www-data）唯讀；Session 存於 /tmp（方案一）
 RUN chown -R root:root /var/www/html/wedding \
