@@ -1,16 +1,225 @@
 :root{--gallery-paper:#f8f4ec;--gallery-panel:#fffdf9;--gallery-ink:#3d362e;--gallery-soft:#74695c;--gallery-gold:#9c7f52;--gallery-line:#e5d9c5}
 .gallery-page{margin:0;background:var(--gallery-paper);color:var(--gallery-ink);font:15px/1.65 system-ui,"Microsoft JhengHei",sans-serif}.gallery-page *,.gallery-admin *{box-sizing:border-box}.gallery-page a{color:inherit}.gallery-page button,.gallery-page input,.gallery-page select,.gallery-admin button,.gallery-admin input,.gallery-admin select{font:inherit;max-width:100%}.gallery-page button,.gallery-admin button{cursor:pointer}.gallery-page button,.gallery-admin .gallery-button{padding:9px 16px;border:1px solid var(--gallery-line);border-radius:8px;background:var(--gallery-panel);color:var(--gallery-ink);min-height:42px}.gallery-page button:disabled,.gallery-admin button:disabled{opacity:.5;cursor:default}.gallery-page button.gallery-primary,.gallery-admin .gallery-primary{background:var(--gallery-gold);border-color:var(--gallery-gold);color:#fff}.gallery-page button:focus-visible,.gallery-page a:focus-visible,.gallery-admin button:focus-visible{outline:3px solid #9c7f5280;outline-offset:3px}.gallery-page input:not([type=checkbox]),.gallery-page select,.gallery-admin input:not([type=checkbox]),.gallery-admin select{padding:10px;border:1px solid var(--gallery-line);border-radius:7px;background:var(--gallery-panel);color:var(--gallery-ink);width:100%;min-width:0}.gallery-page label,.gallery-admin label{display:grid;gap:6px}.gallery-page form{margin:0}.gallery-page p{margin:0 0 12px}.gallery-page h1{font-family:Georgia,"Microsoft JhengHei",serif;font-weight:500;font-size:clamp(26px,4vw,40px);line-height:1.4;margin:12px 0}.gallery-page h2,.gallery-admin h2{font-size:22px;font-weight:500;margin:0 0 16px}.gallery-login{max-width:440px;padding:72px 24px;margin:auto}.gallery-login form{display:grid;gap:18px;margin:28px 0}.gallery-eyebrow{font-size:12px;letter-spacing:.2em;color:var(--gallery-gold)}.gallery-muted{color:var(--gallery-soft)}.gallery-error{color:#9a3434}#family-gallery{max-width:1240px;margin:auto;padding:0 32px 60px}.gallery-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:24px 0;border-bottom:1px solid var(--gallery-line)}.gallery-brand{font-size:21px;text-decoration:none;letter-spacing:.12em}.gallery-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gallery-intro{margin:50px 0 30px}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px;margin:24px 0}.gallery-card{display:block;background:var(--gallery-panel);border:1px solid var(--gallery-line);border-radius:12px;overflow:hidden;text-decoration:none;padding:0;text-align:left}.gallery-card img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}.gallery-card .gallery-card-copy{display:grid;padding:16px;gap:8px}.gallery-card strong{font-weight:500;font-size:19px}.gallery-photo{position:relative;min-width:0}.gallery-photo>a{display:block}.gallery-photo img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block;border-radius:8px}.gallery-photo .gallery-name{margin-top:6px;font-size:12px;overflow-wrap:anywhere}.gallery-photo button{position:absolute;bottom:30px;right:8px;padding:5px 10px;min-height:34px;background:var(--gallery-panel)}#gallery-notice:empty{display:none}#gallery-notice{padding:12px 0;color:var(--gallery-soft)}.gallery-page dialog,.gallery-admin dialog{color:var(--gallery-ink);background:var(--gallery-panel);border:1px solid var(--gallery-line);border-radius:14px;padding:28px;max-width:560px;width:calc(100% - 32px)}.gallery-page dialog::backdrop,.gallery-admin dialog::backdrop{background:#17130ed0}.gallery-statement{background:#f2ebdd;padding:18px;border-radius:8px;line-height:1.9}.gallery-page .gallery-checkbox,.gallery-admin .gallery-checkbox{display:flex;align-items:flex-start;gap:10px;margin:20px 0}.gallery-checkbox input{width:19px;height:19px;flex-shrink:0}.gallery-checkbox input[type=checkbox]{margin:3px 0;accent-color:var(--gallery-gold)}.gallery-page dialog .gallery-actions{justify-content:flex-end}.gallery-admin{--gallery-paper:#f8f4ec;--gallery-panel:#fffdf9;--gallery-ink:#3d362e;--gallery-soft:#74695c;--gallery-gold:#9c7f52;--gallery-line:#e5d9c5;color:var(--gallery-ink);min-width:0}.gallery-admin .gallery-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.gallery-admin .gallery-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}.gallery-admin .gallery-tabs button[aria-selected=true]{background:var(--gallery-gold);color:#fff}.gallery-admin .gallery-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:20px 0}.gallery-admin .gallery-panel{background:var(--gallery-panel);border:1px solid var(--gallery-line);border-radius:10px;padding:20px;margin:18px 0}.gallery-admin .gallery-photo input[type=checkbox]{position:absolute;top:10px;left:10px;width:23px;height:23px;accent-color:var(--gallery-gold)}.gallery-admin .gallery-photo:has(input:checked) img{outline:3px solid var(--gallery-gold);outline-offset:-3px}.gallery-admin .gallery-permission{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,240px);gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--gallery-line)}.gallery-admin .gallery-job{padding:12px 0;border-bottom:1px solid var(--gallery-line);overflow-wrap:anywhere}.gallery-admin .gallery-job progress{width:100%}.gallery-admin #gallery-admin-message{white-space:pre-line;overflow-wrap:anywhere}.gallery-admin .gallery-danger{color:#9a3434}.gallery-admin .gallery-card{color:inherit}.gallery-admin .gallery-card button{margin:0 16px 16px}.gallery-admin .gallery-empty{padding:30px 0;color:var(--gallery-soft)}.gallery-admin [hidden],.gallery-page [hidden]{display:none!important}.gallery-admin details{margin:12px 0}.gallery-admin summary{cursor:pointer}.gallery-admin .gallery-inline{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.gallery-admin .gallery-inline>*{min-width:0}.gallery-page .pswp__button--gallery-download{width:auto;padding:0 14px;color:#fff;font:14px system-ui;white-space:nowrap}
 @media(max-width:600px){#family-gallery{padding:0 16px 40px}.gallery-intro{margin-top:30px}.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.gallery-card .gallery-card-copy{padding:12px}.gallery-card strong{font-size:17px}.gallery-admin .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery-admin .gallery-permission{grid-template-columns:1fr;gap:8px}.gallery-page dialog,.gallery-admin dialog{padding:20px}.gallery-page input,.gallery-page select,.gallery-admin input,.gallery-admin select{font-size:16px}.gallery-photo button{position:static;width:100%;margin-top:4px}.gallery-header .gallery-actions{gap:8px}.gallery-page .gallery-photo .gallery-name{font-size:11px}}
-/* GA42: admin photo cards. The family-page rule above floats every .gallery-photo button over the image; inside the admin
-   card that pushed 「儲存照片設定」 on top of the 顯示 dropdown, so admin cards get their own panel, padding and in-flow form. */
-.gallery-admin .gallery-photo{background:var(--gallery-panel);border:1px solid var(--gallery-line);border-radius:12px;padding:8px}
-.gallery-admin .gallery-photo button{position:static}
-.gallery-admin .gallery-photo input[type=checkbox]{top:16px;left:16px}
-.gallery-admin .gallery-photo .gallery-name{margin:8px 2px 4px;font-size:13px}
-.gallery-admin .gallery-photo summary{cursor:pointer;font-size:13px;padding:2px}
-.gallery-admin .gallery-photo-form{display:grid;gap:8px;margin-top:8px}
-.gallery-admin .gallery-photo-form input,.gallery-admin .gallery-photo-form select{width:100%}
-.gallery-admin .gallery-photo-form .gallery-button{width:100%;min-height:38px;padding:6px 10px}
-.gallery-admin .gallery-photo-local img{opacity:.6}
-.gallery-admin .gallery-badge{position:absolute;top:16px;right:16px;padding:2px 10px;border-radius:999px;background:var(--gallery-gold);color:#fff;font-size:12px}
-.gallery-admin .gallery-error{color:#a33a2b}
+/* GA43: 相簿管理頁重新設計。後台改用 ga-* 元件，與家人瀏覽頁的 .gallery-photo 樣式分開，避免互相覆蓋。 */
+.gallery-admin{--ga-white:#fff;--ga-wash:#fbf8f2;--ga-line:#e6dcc8;--ga-gold:#9c7f52;--ga-gold-dark:#7a6547;--ga-soft:#8a7d6a;--ga-red:#b23a22}
+.gallery-admin .ga-shell{max-width:1280px;margin:0 auto}
+.gallery-admin .ga-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0!important}
+.gallery-admin h3{font-size:15px;font-weight:600;margin:0 0 14px}
+.gallery-admin small{color:var(--ga-soft);font-size:12px}
+.gallery-admin textarea{font:inherit;padding:10px;border:1px solid var(--ga-line);border-radius:8px;width:100%}
+.gallery-admin input:not([type=checkbox]):not([type=radio]):not([type=file]),.gallery-admin select{background:var(--ga-white);border-color:var(--ga-line);border-radius:8px;padding:9px 11px;min-height:40px}
+.gallery-admin input:focus-visible,.gallery-admin select:focus-visible{outline:2px solid #9c7f5266;outline-offset:1px;border-color:var(--ga-gold)}
+.gallery-admin .gallery-button{border-radius:999px;min-height:38px;padding:7px 16px;font-size:14px;background:var(--ga-white);border-color:#d9c6a5;transition:background .15s,border-color .15s}
+.gallery-admin .gallery-button:not(:disabled):hover{background:#f8f4ec}
+.gallery-admin .gallery-primary{background:var(--ga-gold);border-color:var(--ga-gold);color:#fff}
+.gallery-admin .gallery-primary:not(:disabled):hover{background:var(--ga-gold-dark)}
+.gallery-admin .gallery-danger,.gallery-admin [data-action=delete-selected],.gallery-admin [data-action=delete-album]{color:var(--ga-red);border-color:#e3ab8e;background:#fff}
+.gallery-admin [data-action=delete-selected]:not(:disabled):hover,.gallery-admin [data-action=delete-album]:not(:disabled):hover,.gallery-admin .gallery-danger:not(:disabled):hover{background:#fbeae3}
+.gallery-admin .gallery-panel{background:var(--ga-white);border:1px solid var(--ga-line);border-radius:14px;padding:20px;margin:0 0 16px}
+
+/* 分頁 */
+.gallery-admin .gallery-tabs{display:flex;gap:4px;padding:4px;margin:0 0 20px;background:#efe7d8;border-radius:999px;width:max-content;max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.gallery-admin .ga-tab{border:0;background:transparent;color:#6b604f;padding:8px 18px;border-radius:999px;font-size:14px;white-space:nowrap;min-height:36px}
+.gallery-admin .gallery-tabs .ga-tab[aria-selected=true]{background:var(--ga-white);color:var(--gallery-ink);font-weight:600;box-shadow:0 1px 3px #3d362e1f}
+.gallery-admin .ga-tab:focus-visible{outline:2px solid var(--ga-gold);outline-offset:1px}
+.gallery-admin #gallery-admin-message:empty{display:none}
+.gallery-admin #gallery-admin-message{margin:0 0 16px;padding:10px 14px;border-radius:10px;background:#f1ead9;border:1px solid var(--ga-line);font-size:14px}
+.gallery-admin #gallery-admin-message.gallery-error{background:#fbeae3;border-color:#e3ab8e;color:var(--ga-red)}
+
+/* 頁首 */
+.gallery-admin .ga-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin:0 0 20px}
+.gallery-admin .ga-title{font-family:"Noto Serif TC",Georgia,serif;font-size:24px;font-weight:600;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gallery-admin .ga-sub{margin:6px 0 0;color:var(--ga-soft);font-size:14px}
+.gallery-admin .ga-crumb{margin:0 0 12px}
+.gallery-admin .ga-crumb .gallery-button{border:0;background:none;padding:4px 0;min-height:0;color:var(--ga-gold)}
+.gallery-admin .ga-crumb .gallery-button:hover{background:none;text-decoration:underline}
+.gallery-admin .ga-note{margin:0 0 16px;font-size:14px;color:var(--ga-soft)}
+
+/* 狀態標籤 */
+.gallery-admin .ga-chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:500;line-height:1.6;white-space:nowrap;background:#efe7d8;color:#6b604f;font-family:system-ui,"Microsoft JhengHei",sans-serif}
+.gallery-admin .ga-chip-published,.gallery-admin .ga-chip-ready,.gallery-admin .ga-chip-done{background:#e4efe2;color:#3f6b3a}
+.gallery-admin .ga-chip-hidden,.gallery-admin .ga-chip-expired{background:#ece9e4;color:#6f6a62}
+.gallery-admin .ga-chip-deleting,.gallery-admin .ga-chip-failed{background:#fbeae3;color:var(--ga-red)}
+.gallery-admin .ga-chip-queued,.gallery-admin .ga-chip-running,.gallery-admin .ga-chip-receiving,.gallery-admin .ga-chip-expiring{background:#fdf1d8;color:#8a6414}
+
+/* 相簿卡片 */
+.gallery-admin .ga-albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;align-items:start}
+.gallery-admin .ga-album{display:flex;flex-direction:column;padding:0;text-align:left;background:var(--ga-white);border:1px solid var(--ga-line);border-radius:14px;overflow:hidden;cursor:pointer;color:inherit;transition:transform .15s,box-shadow .15s}
+.gallery-admin .ga-album:hover{transform:translateY(-2px);box-shadow:0 8px 22px #3d362e14}
+.gallery-admin .ga-album:focus-visible{outline:3px solid #9c7f5280;outline-offset:2px}
+.gallery-admin .ga-album-cover{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;background:var(--ga-wash)}
+.gallery-admin .ga-album-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery-admin .ga-album-cover .ga-chip{position:absolute;top:10px;left:10px;box-shadow:0 1px 2px #0000001a}
+.gallery-admin .ga-album-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#cdbb9b}
+.gallery-admin svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.gallery-admin .ga-album-body{display:grid;gap:2px;padding:14px 16px 16px}
+.gallery-admin .ga-album-body strong{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.gallery-admin .ga-album-body span{font-size:13px;color:var(--ga-soft)}
+
+/* 空狀態 */
+.gallery-admin .ga-empty{display:grid;justify-items:center;gap:6px;text-align:center;padding:48px 20px;border:1.5px dashed #ddd0b8;border-radius:16px;background:#fdfbf7;color:var(--ga-soft)}
+.gallery-admin .ga-empty strong{color:var(--gallery-ink);font-size:16px;font-weight:600}
+.gallery-admin .ga-empty p{margin:0;font-size:14px}
+.gallery-admin .ga-empty-icon{color:#cdbb9b}
+
+/* 單一相簿版面 */
+.gallery-admin .ga-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.gallery-admin .ga-layout-members{grid-template-columns:300px minmax(0,1fr)}
+.gallery-admin .ga-side{position:sticky;top:0}
+.gallery-admin .ga-stack{display:grid;gap:14px}
+.gallery-admin .ga-stack h3{margin:0}
+.gallery-admin .ga-stack label{gap:6px;font-size:14px}
+.gallery-admin .ga-danger-zone p{font-size:13px;color:var(--ga-soft);margin:0 0 12px}
+.gallery-admin .ga-danger-zone{border-color:#efd2c4}
+
+/* 上傳區 */
+.gallery-admin .ga-upload{margin:0 0 20px}
+.gallery-admin .ga-drop{display:flex;align-items:center;gap:18px;padding:26px 24px;border:2px dashed #d4c09d;border-radius:16px;background:#fdfaf4;cursor:pointer;transition:background .15s,border-color .15s}
+.gallery-admin .ga-drop:hover,.gallery-admin .ga-drop.is-over{background:#f6eedd;border-color:var(--ga-gold)}
+.gallery-admin .ga-drop:focus-within{outline:3px solid #9c7f5266;outline-offset:2px}
+.gallery-admin .ga-drop.is-busy{cursor:progress;opacity:.75}
+.gallery-admin .ga-drop-icon{flex:none;display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:#efe4cf;color:var(--ga-gold)}
+.gallery-admin .ga-drop-icon svg{width:30px;height:30px;stroke-width:1.8}
+.gallery-admin .ga-drop-copy{display:grid;gap:4px}
+.gallery-admin .ga-drop-copy strong{font-size:16px;font-weight:600}
+.gallery-admin .ga-drop-copy strong u{color:var(--ga-gold);text-underline-offset:3px}
+.gallery-admin .ga-drop-copy span{font-size:13px;color:var(--ga-soft)}
+.gallery-admin .ga-upload.is-off .ga-drop{cursor:not-allowed;border-style:solid;border-color:var(--ga-line);background:#f6f3ee}
+.gallery-admin .ga-upload.is-off .ga-drop-icon{background:#ece7df;color:#a59a89}
+.gallery-admin .ga-upload-status{margin-top:12px;padding:12px 14px;background:var(--ga-white);border:1px solid var(--ga-line);border-radius:12px}
+.gallery-admin #gallery-upload-progress{margin:0;white-space:pre-line;font-size:14px;overflow-wrap:anywhere}
+.gallery-admin #gallery-upload-bar{width:100%;height:8px;margin-top:10px;accent-color:var(--ga-gold)}
+.gallery-admin .ga-hint{margin:10px 2px 0;font-size:12px;color:var(--ga-soft)}
+
+/* 照片工具列與格狀 */
+.gallery-admin .ga-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:0 0 14px;background:var(--ga-white);border:1px solid var(--ga-line);border-radius:12px}
+.gallery-admin .ga-toolbar-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gallery-admin .ga-toolbar .gallery-button{min-height:34px;padding:5px 14px;font-size:13px}
+.gallery-admin #gallery-selected-count{font-size:13px;color:var(--ga-soft);margin-left:4px}
+.gallery-admin .ga-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.gallery-admin .ga-photo{position:relative;min-width:0;background:var(--ga-white);border:1px solid var(--ga-line);border-radius:12px;overflow:hidden;transition:box-shadow .15s,border-color .15s}
+.gallery-admin .ga-photo.is-selected{border-color:var(--ga-gold);box-shadow:0 0 0 2px var(--ga-gold)}
+.gallery-admin .ga-photo-media{position:relative;aspect-ratio:1;overflow:hidden;background:var(--ga-wash)}
+.gallery-admin .ga-photo-open{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
+.gallery-admin .ga-photo-media img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery-admin .ga-check{position:absolute;top:8px;left:8px;display:block;cursor:pointer}
+.gallery-admin .ga-check input{position:absolute;opacity:0;width:26px;height:26px;margin:0;cursor:pointer}
+.gallery-admin .ga-check span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#3d362e40;box-shadow:0 1px 3px #0000004d;transition:background .15s}
+.gallery-admin .ga-check input:checked+span{background:var(--ga-gold)}
+.gallery-admin .ga-check input:checked+span::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.gallery-admin .ga-check input:focus-visible+span{outline:3px solid #9c7f5299;outline-offset:2px}
+.gallery-admin .ga-photo:not(:hover):not(.is-selected) .ga-check span{opacity:.85}
+.gallery-admin .ga-photo-chip{position:absolute;top:10px;right:10px}
+.gallery-admin .ga-photo-meta{display:flex;align-items:center;gap:6px;padding:8px 10px;flex-wrap:wrap}
+.gallery-admin .ga-photo-name{flex:1;min-width:0;font-size:12px;color:#5d5346;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-admin .ga-photo-more{margin:0}
+.gallery-admin .ga-photo-more summary{list-style:none;font-size:12px;color:var(--ga-gold);padding:2px 8px;border-radius:999px;border:1px solid #e3d4b8}
+.gallery-admin .ga-photo-more summary::-webkit-details-marker{display:none}
+.gallery-admin .ga-photo-more[open]{flex-basis:100%;order:3}
+.gallery-admin .ga-photo-more[open] summary{display:inline-block;margin-bottom:8px;background:#f6eedd}
+.gallery-admin .gallery-photo-form{display:grid;gap:8px;font-size:13px}
+.gallery-admin .gallery-photo-form label{gap:4px}
+.gallery-admin .gallery-photo-form .gallery-button{min-height:34px;padding:5px 12px}
+.gallery-admin .ga-photo.is-local img{opacity:.55;filter:saturate(.6)}
+.gallery-admin .ga-photo-status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:4px 12px;border-radius:999px;background:#3d362ecc;color:#fff;font-size:12px;white-space:nowrap}
+.gallery-admin .ga-photo-progress{position:absolute;left:10px;right:10px;bottom:10px;height:5px;border-radius:999px;background:#ffffffb3;overflow:hidden}
+.gallery-admin .ga-photo-progress i{display:block;height:100%;width:0;background:var(--ga-gold);transition:width .2s}
+.gallery-admin .ga-more{display:flex;justify-content:center;margin:20px 0}
+
+/* 成員 */
+.gallery-admin .ga-new-member summary{font-weight:600;color:var(--ga-gold);list-style:none}
+.gallery-admin .ga-new-member summary::-webkit-details-marker{display:none}
+.gallery-admin .ga-new-member[open] summary{margin-bottom:14px}
+.gallery-admin details.ga-new-member{margin:0 0 16px}
+.gallery-admin .ga-member-list{display:grid;gap:6px;background:var(--ga-white);border:1px solid var(--ga-line);border-radius:14px;padding:6px}
+.gallery-admin .ga-member{display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:10px;background:transparent;text-align:left;color:inherit}
+.gallery-admin .ga-member:hover{background:#f8f4ec}
+.gallery-admin .ga-member.is-active{background:#f2ebdd}
+.gallery-admin .ga-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#e8dcc4;color:var(--ga-gold-dark);font-weight:600}
+.gallery-admin .ga-member.is-active .ga-avatar{background:var(--ga-gold);color:#fff}
+.gallery-admin .ga-member-copy{display:grid;flex:1;min-width:0}
+.gallery-admin .ga-member-copy strong{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gallery-admin .ga-member-copy span{font-size:12px;color:var(--ga-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gallery-admin .ga-grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.gallery-admin .ga-grid-3 label{font-size:14px}
+.gallery-admin .ga-form-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.gallery-admin .ga-form-foot p{margin:0;font-size:13px;flex:1;min-width:220px}
+.gallery-admin .ga-acl{display:grid}
+.gallery-admin .ga-acl-row{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #efe7d8}
+.gallery-admin .ga-acl-row:last-child{border-bottom:0}
+.gallery-admin .ga-acl-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.gallery-admin .ga-seg{display:inline-flex;padding:3px;background:#f2ebdd;border-radius:999px;gap:2px}
+.gallery-admin .ga-seg label{display:block;position:relative;cursor:pointer}
+.gallery-admin .ga-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.gallery-admin .ga-seg span{display:block;padding:5px 12px;border-radius:999px;font-size:13px;color:#6b604f;white-space:nowrap}
+.gallery-admin .ga-seg input:checked+span{background:var(--ga-white);color:var(--gallery-ink);font-weight:600;box-shadow:0 1px 3px #3d362e26}
+.gallery-admin .ga-seg input[value="0"]:checked+span{color:var(--ga-soft)}
+.gallery-admin .ga-seg input[value="2"]:checked+span{background:var(--ga-gold);color:#fff}
+.gallery-admin .ga-seg input:focus-visible+span{outline:2px solid var(--ga-gold)}
+
+/* 進度與紀錄列表 */
+.gallery-admin .ga-list{padding:4px 20px}
+.gallery-admin .ga-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #efe7d8}
+.gallery-admin .ga-row:last-child{border-bottom:0}
+.gallery-admin .ga-row-main{display:grid;gap:2px;flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.gallery-admin .ga-row-main span{font-size:13px;color:var(--ga-soft)}
+.gallery-admin .ga-row-main .gallery-error{color:var(--ga-red)}
+.gallery-admin .ga-row time{font-size:12px;color:var(--ga-soft);white-space:nowrap}
+.gallery-admin .ga-row-act:empty{display:none}
+.gallery-admin .gallery-error{color:var(--ga-red)}
+/* GA45：main.css 的全域 *{margin:0} 會清掉 dialog 預設的 margin:auto，確認視窗因此貼在畫面頂端；這裡補回置中。 */
+.gallery-admin dialog{margin:auto;padding:28px;width:min(480px,calc(100% - 32px));border-radius:16px;background:#fffdf9;box-shadow:0 20px 50px #17130e40}
+.gallery-admin dialog::backdrop{background:#17130e8c}
+.gallery-admin .ga-confirm-body{display:flex;gap:14px;align-items:flex-start}
+.gallery-admin .ga-confirm-icon{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#fbeae3;color:var(--ga-red)}
+.gallery-admin .ga-confirm-icon svg{width:22px;height:22px;stroke-width:1.8}
+.gallery-admin .ga-confirm-copy{display:grid;gap:8px;min-width:0}
+.gallery-admin dialog h2{font-family:"Noto Serif TC",serif;font-size:20px;font-weight:600;margin:0}
+.gallery-admin dialog p{margin:0}
+.gallery-admin #gallery-confirm-description{font-size:15px;overflow-wrap:anywhere}
+.gallery-admin .ga-confirm-copy .gallery-muted{font-size:13px}
+.gallery-admin dialog .gallery-actions{justify-content:flex-end;gap:10px;margin-top:24px}
+.gallery-admin dialog .gallery-actions .gallery-button{min-height:40px;padding:8px 20px}
+.gallery-admin dialog .gallery-danger{background:var(--ga-red);border-color:var(--ga-red);color:#fff}
+.gallery-admin dialog .gallery-danger:not(:disabled):hover{background:#962f1b;border-color:#962f1b}
+
+/* GA45：相簿列表第一格新增相簿、調整順序模式 */
+.gallery-admin .ga-albums{align-items:stretch}
+.gallery-admin .ga-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:240px;padding:20px;border:2px dashed #d4c09d;border-radius:14px;background:#fdfaf4;color:var(--ga-gold-dark);cursor:pointer;transition:background .15s,border-color .15s}
+.gallery-admin button.ga-add:hover{background:#f6eedd;border-color:var(--ga-gold)}
+.gallery-admin button.ga-add:focus-visible{outline:3px solid #9c7f5280;outline-offset:2px}
+.gallery-admin .ga-add strong{font-size:16px;font-weight:600}
+.gallery-admin .ga-add-plus{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#efe4cf;font-size:28px;line-height:1}
+.gallery-admin .ga-add-open{align-items:stretch;gap:12px;border:2px solid var(--ga-gold);background:var(--ga-white);cursor:default;color:var(--gallery-ink)}
+.gallery-admin .ga-add-open label{font-size:14px}
+.gallery-admin .ga-add-actions{display:flex;gap:8px}
+.gallery-admin .ga-add-actions .gallery-primary{flex:1}
+.gallery-admin .ga-btn-icon{width:16px;height:16px;stroke-width:1.8;vertical-align:-3px;margin-right:6px}
+.gallery-admin .ga-sortbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;margin:0 0 16px;background:#fdf6e7;border:1px solid #ead9b6;border-radius:12px;font-size:14px}
+.gallery-admin .ga-sortbar-actions{display:flex;gap:8px}
+.gallery-admin .ga-sort-card{display:flex;flex-direction:column;background:var(--ga-white);border:2px solid var(--ga-line);border-radius:14px;overflow:hidden;cursor:grab;user-select:none}
+.gallery-admin .ga-albums.is-sorting .ga-sort-card:not(.is-dragging){border-style:dashed;border-color:#d4c09d}
+.gallery-admin .ga-sort-card.is-dragging{opacity:.45;cursor:grabbing}
+.gallery-admin .ga-sort-cover{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:var(--ga-wash)}
+.gallery-admin .ga-sort-cover img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.gallery-admin .ga-sort-pos{position:absolute;top:10px;left:10px;display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:var(--gallery-ink);color:#fff;font-size:13px;font-weight:600;box-sizing:border-box}
+.gallery-admin .ga-sort-grip{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#ffffffe6;color:#6b604f;font-size:13px;letter-spacing:-2px}
+.gallery-admin .ga-sort-body{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.gallery-admin .ga-sort-body strong{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gallery-admin .ga-sort-body .gallery-button{width:38px;height:38px;min-height:38px;padding:0;flex:none}
+@media(max-width:960px){
+ .gallery-admin .ga-layout,.gallery-admin .ga-layout-members{grid-template-columns:minmax(0,1fr)}
+ .gallery-admin .ga-side{position:static}
+}
+@media(max-width:600px){
+ .gallery-admin .ga-title{font-size:20px}
+ .gallery-admin .ga-albums{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .gallery-admin .ga-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .gallery-admin .ga-drop{flex-direction:column;text-align:center;padding:22px 16px}
+ .gallery-admin .ga-tab{padding:8px 12px;font-size:13px}
+ .gallery-admin .ga-row{flex-wrap:wrap}
+ .gallery-admin .ga-seg{width:100%}
+ .gallery-admin .ga-seg label{flex:1}
+ .gallery-admin .ga-seg span{text-align:center;padding:6px 4px;font-size:12px}
+}

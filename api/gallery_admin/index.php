@@ -32,9 +32,16 @@ gallery_api(function(){
             $cover=$input['cover_photo_id']??null;if($cover!==null&&$cover!==''){$query=$db->prepare("SELECT id FROM gallery_photos WHERE id=? AND album_id=? AND status='ready'");$query->execute([gallery_id($cover),$album['id']]);if(!$query->fetchColumn())throw new AppException('GALLERY_INPUT','封面必須是此相簿內可用的照片');}else $cover=null;
             $order=$input['sort_order']??0;if(!is_int($order)||abs($order)>1000000)throw new AppException('GALLERY_INPUT','排序數字不正確');
             $db->prepare('UPDATE gallery_albums SET title=?,description=?,status=?,cover_photo_id=?,sort_order=? WHERE id=?')->execute([gallery_text($input['title']??null,150),gallery_text($input['description']??'',2000,true),$status,$cover,$order,$album['id']]);
+        }elseif($action==='albums_order'){
+            // GA45: the admin page saves the whole album order at once; sort_order becomes each album's position.
+            $ids=$input['ids']??null;if(!is_array($ids)||!count($ids)||count($ids)>1000)throw new AppException('GALLERY_INPUT','相簿順序清單不正確');
+            $ids=array_values(array_map('gallery_id',$ids));if(count(array_unique($ids))!==count($ids))throw new AppException('GALLERY_INPUT','相簿順序清單不正確');
+            $query=$db->prepare("SELECT id FROM gallery_albums WHERE wedding_id=? AND status<>'deleting' FOR UPDATE");$query->execute([$wid]);$live=$query->fetchAll(PDO::FETCH_COLUMN);
+            if(count($live)!==count($ids)||array_diff($live,$ids))throw new AppException('GALLERY_INPUT','相簿清單已變更，請重新整理後再調整順序');
+            $update=$db->prepare('UPDATE gallery_albums SET sort_order=? WHERE id=?');foreach($ids as $i=>$id)$update->execute([$i,$id]);
         }elseif($action==='member_save'){
             $name=gallery_text($input['display_name']??null,100);$status=$input['status']??'active';if(!in_array($status,['active','disabled'],true))throw new AppException('GALLERY_INPUT','成員狀態不正確');
-            $id=$input['id']??null;$password=$input['password']??'';if(!is_string($password)||strlen($password)>72||($password!==''&&strlen($password)<12))throw new AppException('GALLERY_INPUT','密碼須為12至72個位元組');
+            $id=$input['id']??null;$password=$input['password']??'';if(!is_string($password)||strlen($password)>72||($password!==''&&strlen($password)<10))throw new AppException('GALLERY_INPUT','密碼須為10至72個位元組');
             if($id){$query=$db->prepare('SELECT * FROM gallery_members WHERE id=? AND wedding_id=? FOR UPDATE');$query->execute([gallery_id($id),$wid]);$member=$query->fetch();if(!$member)throw new AppException('GALLERY_DENIED','找不到成員');$hash=$password!==''?password_hash($password,PASSWORD_DEFAULT):$member['password_hash'];$db->prepare('UPDATE gallery_members SET display_name=?,status=?,password_hash=?,auth_version=auth_version+1 WHERE id=?')->execute([$name,$status,$hash,$id]);}
             else{if($password==='')throw new AppException('GALLERY_INPUT','請設定成員密碼');$account=gallery_text($input['account']??null,100);if(!preg_match('/^[A-Za-z0-9_.-]{3,100}$/D',$account))throw new AppException('GALLERY_INPUT','帳號須為3至100碼英數字、點、底線或連字號');$query=$db->prepare('SELECT id FROM gallery_members WHERE account=?');$query->execute([$account]);if($query->fetchColumn())throw new AppException('GALLERY_INPUT','此家庭帳號已存在');$id=gallery_new_id();$db->prepare('INSERT INTO gallery_members(id,wedding_id,account,display_name,password_hash,status) VALUES(?,?,?,?,?,?)')->execute([$id,$wid,$account,$name,password_hash($password,PASSWORD_DEFAULT),$status]);}$result=['id'=>$id];
         }elseif($action==='acl_save'){
