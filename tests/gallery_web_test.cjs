@@ -58,7 +58,15 @@ async function run(){
   assert.equal(await exists(),true);pass('browser-processed upload is ready on return, without a background job ('+(made.native?'canvas':'WebAssembly')+' encoder)');
   async function waitJob(id){for(let i=0;i<90;i++){const jobs=await json(await admin.get(base+'/wedding/api/gallery_admin/index.php?action=jobs'));const job=jobs.find(j=>j.id===id);if(job?.status==='done')return;if(job?.status==='failed')throw Error('background job failed: '+job.last_error);await new Promise(r=>setTimeout(r,1000));}throw Error('background job timeout');}
   const duplicate=await json(await send(parts()));assert.equal(duplicate.duplicate,true);pass('re-uploading the same photo does not create another record');
-  await json(await post('album_save',{id:testAlbum,title:'GA2流程驗證相簿',description:'流程測試',status:'published',cover_photo_id:testPhoto.id,sort_order:10}));await json(await post('acl_save',{member_id:accounts.dad.id,permissions:{[testAlbum]:2}}));
+  // GA48: the cover is set from the photo grid (album_cover); saving settings without cover_photo_id keeps it.
+  assert.equal((await post('album_cover',{album_id:testAlbum,photo_id:sample.id})).status(),400);
+  await json(await post('album_cover',{album_id:testAlbum,photo_id:testPhoto.id}));
+  await json(await post('album_save',{id:testAlbum,title:'GA2流程驗證相簿',description:'流程測試',status:'published',sort_order:10}));
+  let coverCheck=await json(await admin.get(base+'/wedding/api/gallery_admin/index.php?action=photos&album='+testAlbum));assert.equal(coverCheck.album.cover_photo_id,testPhoto.id);assert.equal(coverCheck.album.cover.id,testPhoto.id);assert.equal(coverCheck.album.photo_count,1);
+  await json(await post('album_cover',{album_id:testAlbum,photo_id:null}));coverCheck=await json(await admin.get(base+'/wedding/api/gallery_admin/index.php?action=photos&album='+testAlbum));assert.equal(coverCheck.album.cover_photo_id,null);
+  await json(await post('album_cover',{album_id:testAlbum,photo_id:testPhoto.id}));pass('cover is set and cleared from the photo grid and kept when settings are saved');
+  const shortPassword=await post('member_save',{id:accounts.viewer.id,display_name:'家人（只限瀏覽）',status:'active',password:'abc1234'});assert.equal(shortPassword.status(),400);assert.match((await shortPassword.json()).error,/8至72/);pass('family member password needs at least 8 characters');
+await json(await post('acl_save',{member_id:accounts.dad.id,permissions:{[testAlbum]:2}}));
   assert((await json(await dad.get(base+'/wedding/gallery/api/albums.php'))).albums.some(a=>a.id===testAlbum));pass('published album appears after explicit family authorization');
   await json(await post('photo_save',{id:testPhoto.id,album_id:testAlbum,status:'hidden',sort_order:20}));assert.equal((await dad.get(base+'/wedding/gallery/api/preview.php?id='+testPhoto.id)).status(),404);await json(await post('photo_save',{id:testPhoto.id,album_id:testAlbum,status:'ready',sort_order:20}));pass('hidden photos cannot be previewed');
   await json(await post('acl_save',{member_id:accounts.dad.id,permissions:{[testAlbum]:0}}));assert.equal((await dad.get(base+'/wedding/gallery/api/preview.php?id='+testPhoto.id)).status(),404);await json(await post('acl_save',{member_id:accounts.dad.id,permissions:{[testAlbum]:2}}));pass('revoked album ACL takes effect on the next request');

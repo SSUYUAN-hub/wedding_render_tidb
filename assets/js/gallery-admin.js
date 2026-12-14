@@ -82,7 +82,7 @@ function pollAlbumIfBusy(){if(uploadBusy)return;/* GA46: during a batch the albu
 // GA46: each chosen file gets a card at once: 等待處理 → 電腦處理中 → 上傳中 n%; it leaves when the photo is in the album or the file fails.
 // The card shows the browser-made thumbnail (never the full original, which is heavy on phones).
 function localLabel(u){return u.stage==='ready'?'完成':u.stage==='proc'?'電腦處理中':u.stage==='send'?`上傳中 ${Math.round(u.pct||0)}%`:u.stage==='done'?'完成':'等待處理';}
-function localCard(u){const pct=u.stage==='send'?Math.round(u.pct||0):0;return `<article class="ga-photo is-local${u.stage==='ready'?' is-done':''}" data-local="${u.key}"><div class="ga-photo-media">${u.url?`<img src="${escape(u.url)}" alt="${escape(u.name)}">`:''}<span class="ga-photo-status">${localLabel(u)}</span>${u.stage==='send'?`<span class="ga-photo-progress"><i style="width:${pct}%"></i></span>`:''}</div><div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(u.name)}">${escape(u.name)}</span></div></article>`;}
+function localCard(u){const pct=u.stage==='send'?Math.round(u.pct||0):0;const ready=u.stage==='ready',img=u.url?`<img src="${escape(u.url)}" alt="${escape(u.name)}">`:'';return `<article class="ga-photo is-local${ready?' is-done':''}" data-local="${u.key}"><div class="ga-photo-media">${ready?`<button type="button" class="ga-photo-open" data-action="preview-local" data-key="${u.key}" aria-label="預覽 ${escape(u.name)}">${img}</button>`:img}${ready&&activeAlbum&&activeAlbum.cover_photo_id===u.photoId?'<span class="ga-cover-badge">★ 封面</span>':''}<span class="ga-photo-status">${localLabel(u)}</span>${u.stage==='send'?`<span class="ga-photo-progress"><i style="width:${pct}%"></i></span>`:''}</div><div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(u.name)}">${escape(u.name)}</span>${ready?coverButton(u.photoId):''}</div></article>`;}
 function repaintLocal(u){const card=screen.querySelector(`[data-local="${u.key}"]`);if(card)card.outerHTML=localCard(u);}
 function dropLocal(u){localUploads=localUploads.filter(x=>x!==u);if(u.url)URL.revokeObjectURL(u.url);screen.querySelector(`[data-local="${u.key}"]`)?.remove();}
 function progressLocal(u,pct){u.pct=pct;const card=screen.querySelector(`[data-local="${u.key}"]`);if(!card)return;card.querySelector('.ga-photo-status').textContent=localLabel(u);const bar=card.querySelector('.ga-photo-progress i');if(bar)bar.style.width=pct+'%';}
@@ -96,7 +96,7 @@ function patchGrid(){
  const visible=photos.filter(p=>p.status!=='deleting'),locals=localUploads.filter(u=>u.aid===activeAlbum.id);
  grid.innerHTML=locals.map(localCard).join('')+visible.map(photoCard).join('');
  if(visible.length||locals.length)screen.querySelector('#gallery-photo-empty')?.remove();
- const sub=screen.querySelector('.ga-head .ga-sub');if(sub)sub.innerHTML=photoCountText();syncSelection();
+ const sub=screen.querySelector('.ga-head .ga-sub');if(sub)sub.innerHTML=photoCountText();const cover=screen.querySelector('#gallery-cover-panel');if(cover)cover.innerHTML=coverPanel();syncSelection();
 }
 async function refreshAlbum(){
  if(tab!=='albums'||!activeAlbum)return;if(gridBusy()){schedulePoll(refreshAlbum);return;}
@@ -105,7 +105,7 @@ async function refreshAlbum(){
  if(tab!=='albums'||!activeAlbum||activeAlbum.id!==id)return;if(gridBusy()){schedulePoll(refreshAlbum);return;}
  const form=busyEditing();
  photos=all;offset=next;notePending(data);selected=new Set([...selected].filter(pid=>photos.some(p=>p.id===pid&&p.status!=='deleting')));
- if(form)activeAlbum={...activeAlbum,photo_count:data.album.photo_count};else activeAlbum=data.album;
+ if(form)activeAlbum={...activeAlbum,photo_count:data.album.photo_count,cover_photo_id:data.album.cover_photo_id,cover:data.album.cover};else activeAlbum=data.album;
  if(form)patchGrid();else renderAlbum();pollAlbumIfBusy();
 }
 async function refreshAlbums(){if(tab!=='albums'||activeAlbum)return;if(editingNow()){schedulePoll(refreshAlbums);return;}await getAlbums();if(tab!=='albums'||activeAlbum)return;renderAlbums();}
@@ -127,15 +127,22 @@ function uploadSection(){
   ${ok?'<p class="ga-hint">原圖完整保留。預覽與縮圖會先在這台裝置產生再上傳，每張傳完就會出現在相簿。上傳途中請不要關閉或離開這個頁面；用手機上傳時請保持螢幕亮著。</p>':''}
  </section>`;
 }
+// GA48: the cover is chosen on the photo itself (☆ 設為封面) and takes effect at once; the settings form only shows it.
+function coverPhoto(){const id=activeAlbum.cover_photo_id;if(!id)return null;const p=photos.find(x=>x.id===id);if(p)return p;const c=activeAlbum.cover;if(c&&c.id===id)return c;const u=localUploads.find(x=>x.photoId===id);return u?{name:u.name,thumbnail:u.url}:{name:'已指定的照片',thumbnail:''};}
+function coverPanel(){
+ const chosen=coverPhoto(),auto=photos.find(p=>p.status==='ready'),shown=chosen||auto,off=activeAlbum.status==='deleting'?'disabled':'';
+ return `<span>封面照片</span><div class="ga-cover">${shown&&shown.thumbnail?`<img src="${escape(shown.thumbnail)}" alt="">`:'<span class="ga-cover-empty"></span>'}<span class="ga-cover-text"><strong title="${escape(chosen?chosen.name:'')}">${chosen?escape(chosen.name):'自動：'+(auto?escape(auto.name):'尚無照片')}</strong><small>${chosen?'已指定封面':'使用第一張可瀏覽的照片'}</small></span>${chosen?button('改回自動','cover-clear',off):''}</div><small class="ga-hint">在左邊照片按「☆ 設為封面」即可更換，馬上生效。</small>`;
+}
+function coverButton(id){const on=activeAlbum.cover_photo_id===id;return `<button type="button" class="ga-star${on?' is-on':''}" data-action="set-cover" data-id="${id}" aria-pressed="${on}" ${activeAlbum.status==='deleting'?'disabled':''}>${on?'★ 封面':'☆ 設為封面'}</button>`;}
 function photoCard(p){
  const on=selected.has(p.id);
  return `<article class="ga-photo${on?' is-selected':''}">
   <div class="ga-photo-media">
    <button type="button" class="ga-photo-open" data-action="preview" data-id="${p.id}" aria-label="預覽 ${escape(p.name)}"><img src="${escape(p.thumbnail)}" alt="${escape(p.name)}" loading="lazy"></button>
    <label class="ga-check"><input type="checkbox" aria-label="選取 ${escape(p.name)}" data-select="${p.id}" ${on?'checked':''}><span></span></label>
-   ${p.status!=='ready'?`<span class="ga-photo-chip">${chip(p.status)}</span>`:''}
+   ${p.status!=='ready'?`<span class="ga-photo-chip">${chip(p.status)}</span>`:''}${activeAlbum.cover_photo_id===p.id?'<span class="ga-cover-badge">★ 封面</span>':''}
   </div>
-  <div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(p.name)}">${escape(p.name)}</span>
+  <div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(p.name)}">${escape(p.name)}</span>${p.status==='ready'?coverButton(p.id):''}
    <details class="ga-photo-more"><summary>設定</summary><form class="gallery-photo-form" data-id="${p.id}"><label>順序<input type="number" name="sort_order" value="${p.order}" min="-1000000" max="1000000"></label><label>顯示<select name="status"><option value="ready" ${p.status==='ready'?'selected':''}>可瀏覽</option><option value="hidden" ${p.status==='hidden'?'selected':''}>隱藏</option></select></label><button class="gallery-button gallery-primary">儲存</button></form></details>
   </div>
  </article>`;
@@ -163,7 +170,7 @@ function renderAlbum(){
     <h3>相簿設定</h3>
     <label>相簿名稱<input name="title" maxlength="150" value="${escape(a.title)}" required ${off}></label>
     <label>狀態<select name="status" ${off}>${['draft','published','hidden'].map(s=>`<option value="${s}" ${a.status===s?'selected':''}>${statuses[s]}</option>`).join('')}</select><small>發布後，具權限的家人才看得到。</small></label>
-    <label>封面照片<select name="cover_photo_id" ${off}><option value="">自動使用第一張可瀏覽照片</option>${a.cover_photo_id&&!photos.some(p=>p.id===a.cover_photo_id)?`<option value="${a.cover_photo_id}" selected>目前封面</option>`:''}${photos.filter(p=>p.status==='ready').map(p=>`<option value="${p.id}" ${a.cover_photo_id===p.id?'selected':''}>${escape(p.name)}</option>`).join('')}</select></label>
+    <div class="ga-field" id="gallery-cover-panel">${coverPanel()}</div>
     <label>相簿說明<input name="description" maxlength="2000" value="${escape(a.description||'')}" placeholder="選填，會顯示給家人" ${off}></label>
     <button class="gallery-button gallery-primary" ${off}>儲存相簿設定</button>
    </form>
@@ -182,7 +189,7 @@ function paintMembers(){
     <form id="gallery-member-create" class="ga-stack">
      <label>顯示名稱<input name="display_name" maxlength="100" required placeholder="例如：外婆"></label>
      <label>登入帳號<input name="account" minlength="3" maxlength="100" pattern="[A-Za-z0-9_.-]+" autocomplete="off" required><small>3 碼以上英數字、點、底線或連字號。</small></label>
-     <label>登入密碼<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
+     <label>登入密碼<input name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
      <button class="gallery-button gallery-primary">建立成員</button>
     </form>
    </details>
@@ -199,7 +206,7 @@ function memberEditor(){
   <div class="ga-grid-3">
    <label>顯示名稱<input name="display_name" value="${escape(m.display_name)}" maxlength="100" required></label>
    <label>帳號狀態<select name="status"><option value="active" ${m.status==='active'?'selected':''}>啟用</option><option value="disabled" ${m.status==='disabled'?'selected':''}>停用</option></select></label>
-   <label>重設密碼<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" placeholder="留白則保留原密碼"></label>
+   <label>重設密碼<input name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="留白則保留原密碼"></label>
   </div>
   <div class="ga-form-foot"><p class="gallery-muted">儲存後該成員需重新登入。</p><button class="gallery-button gallery-primary">儲存成員設定</button></div>
  </form>
@@ -243,7 +250,7 @@ async function upload(list){
  const send=async(u,made)=>{u.stage='send';u.pct=0;repaintLocal(u);paint();
   try{const result=await uploadFile(u.file,made,aid,pct=>{progressLocal(u,pct);paint();});completed++;
    if(result.duplicate){duplicates++;finish(u);}
-   else{/* GA47: the card stays, marked 完成, until the refreshed grid shows the real photo */u.stage='ready';u.photoId=result.photo_id;u.file=null;finished++;repaintLocal(u);paint();if(activeAlbum&&activeAlbum.id===aid)schedulePoll(refreshAlbum);}}
+   else{/* GA47: the card stays, marked 完成, until the refreshed grid shows the real photo */u.stage='ready';u.photoId=result.photo_id;u.width=made.width;u.height=made.height;u.file=null;finished++;repaintLocal(u);paint();if(activeAlbum&&activeAlbum.id===aid)schedulePoll(refreshAlbum);}}
   catch(error){finish(u,error);}};
  try{
   let next=0;const sendLimit=encoder.size+1;
@@ -291,7 +298,7 @@ root.addEventListener('submit',async e=>{
 root.addEventListener('click',async e=>{
  const tabButton=e.target.closest('[data-tab]');if(tabButton){if(uploadBusy){notify('請等待這批檔案傳送完成，再切換頁面。');return;}tab=tabButton.dataset.tab;sorting=false;addOpen=false;dragId=null;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===tabButton)));notify('');try{await reload();}catch(error){notify(error.message,true);}return;}
  const trigger=e.target.closest('[data-action]');if(!trigger||trigger.disabled)return;const action=trigger.dataset.action;
- try{if(uploadBusy&&action!=='preview')throw Error('請先等待這批檔案傳送完成');
+ try{if(uploadBusy&&!['preview','preview-local','set-cover'].includes(action))throw Error('請先等待這批檔案傳送完成');
   if(action==='open-album'){activeAlbum=albums.find(a=>a.id===trigger.dataset.id);selected.clear();await loadPhotos(false);}
   else if(action==='add-open'){addOpen=true;renderAlbums();}
   else if(action==='add-close'){addOpen=false;renderAlbums();}
@@ -306,6 +313,13 @@ root.addEventListener('click',async e=>{
   else if(action==='delete-selected'){const ids=[...selected];confirmDelete('刪除已選照片',`確認刪除「${activeAlbum.title}」中已選的 ${ids.length} 張照片？`,()=>api('photos_delete',{album_id:activeAlbum.id,ids,confirmed:true}));}
   else if(action==='delete-album')confirmDelete('刪除整本相簿',`確認刪除「${activeAlbum.title}」與其中全部照片？`,async()=>{await api('album_delete',{album_id:activeAlbum.id,confirmed:true});activeAlbum=null;});
   else if(action==='retry-job'){await api('job_retry',{id:trigger.dataset.id});notify('已重新排入處理。');await renderJobs();}
+  else if(action==='set-cover'||action==='cover-clear'){
+   const id=action==='set-cover'?trigger.dataset.id:null;if(id&&id===activeAlbum.cover_photo_id)return;
+   await api('album_cover',{album_id:activeAlbum.id,photo_id:id});
+   const photo=id&&(photos.find(p=>p.id===id)||localUploads.find(u=>u.photoId===id));
+   activeAlbum={...activeAlbum,cover_photo_id:id,cover:photo?{id,name:photo.name,thumbnail:photo.thumbnail||photo.url}:null};const listed=albums.find(a=>a.id===activeAlbum.id);if(listed)listed.cover_photo_id=id;
+   patchGrid();notify(id?`已將「${photo?photo.name:'這張照片'}」設為封面。`:'封面已改回自動（第一張可瀏覽的照片）。');}
+  else if(action==='preview-local'){const u=localUploads.find(x=>x.key===trigger.dataset.key);if(!u||!u.photoId)return;const result=await api('preview',null,'&id='+encodeURIComponent(u.photoId));new PhotoSwipe({dataSource:[{src:result.url,width:u.width,height:u.height,alt:u.name}],bgOpacity:1,initialZoomLevel:'fit',secondaryZoomLevel:1,maxZoomLevel:2,wheelToZoom:true}).init();}
   else if(action==='preview'){const photo=photos.find(p=>p.id===trigger.dataset.id),result=await api('preview',null,'&id='+encodeURIComponent(photo.id));new PhotoSwipe({dataSource:[{src:result.url,width:photo.width,height:photo.height,alt:photo.name}],bgOpacity:1,initialZoomLevel:'fit',secondaryZoomLevel:1,maxZoomLevel:2,wheelToZoom:true}).init();}
  }catch(error){notify(error.message,true);}
 });

@@ -224,3 +224,17 @@
  .gallery-admin .ga-seg label{flex:1}
  .gallery-admin .ga-seg span{text-align:center;padding:6px 4px;font-size:12px}
 }
+
+/* GA48: cover chosen from the photo grid */
+.gallery-admin .ga-star{flex:none;padding:2px 9px;border:1px solid #e3d4b8;border-radius:999px;background:#fff;color:#8a6f45;font:inherit;font-size:12px;line-height:1.6;white-space:nowrap;cursor:pointer}
+.gallery-admin .ga-star:hover{background:#f7f0e3}
+.gallery-admin .ga-star.is-on{background:#9c7f52;border-color:#9c7f52;color:#fff;cursor:default}
+.gallery-admin .ga-star:disabled{opacity:.5;cursor:not-allowed}
+.gallery-admin .ga-cover-badge{position:absolute;left:10px;bottom:10px;padding:2px 10px;border-radius:999px;background:#9c7f52;color:#fff;font-size:12px;pointer-events:none}
+.gallery-admin .ga-field{display:grid;gap:6px;font-size:14px}
+.gallery-admin .ga-cover{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #e6dcc8;border-radius:10px;min-width:0}
+.gallery-admin .ga-cover img,.gallery-admin .ga-cover-empty{width:56px;height:56px;flex:none;border-radius:8px;object-fit:cover;background:#eee6d8}
+.gallery-admin .ga-cover-text{flex:1;min-width:0;display:grid;gap:2px}
+.gallery-admin .ga-cover-text strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-admin .ga-cover-text small{font-size:12px;color:#74695c}
+.gallery-admin .ga-photo-status,.gallery-admin .ga-photo-progress{pointer-events:none}
