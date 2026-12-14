@@ -18,14 +18,14 @@ function gallery_config(): array {
         'key' => env_required('R2_ACCESS_KEY_ID'), 'secret' => env_required('R2_SECRET_ACCESS_KEY')];
 }
 
-// Web upload is the only job that decodes photos (Pillow); keep it separately switchable
-// so a small host can run deletes and ZIP jobs without the image-processing memory peak.
+// GA46: web uploads arrive already processed by the browser. This flag now only lets the worker
+// run old server-side upload jobs (Pillow, high memory); keep it off on a small host.
 function gallery_upload_enabled(): bool {
     return env_bool('GALLERY_UPLOAD_ENABLED', false);
 }
 
 function gallery_require_upload(): void {
-    if (!gallery_upload_enabled()) throw new ConfigException('GALLERY_WRITE_DISABLED', '網頁上傳照片未啟用，請改用本機匯入');
+    if (!gallery_upload_enabled()) throw new ConfigException('GALLERY_WRITE_DISABLED', '伺服器端照片處理未啟用，請重新上傳這張照片');
 }
 
 function gallery_writer_config(): array {

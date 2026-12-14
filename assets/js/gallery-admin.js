@@ -1,10 +1,14 @@
 import PhotoSwipe from '/wedding/assets/vendor/photoswipe/photoswipe.esm.min.js';
+import {createEncoder,sha256} from '/wedding/assets/js/gallery-encode.js';
 const root=document.getElementById('gallery-admin'),screen=document.getElementById('gallery-admin-screen'),message=document.getElementById('gallery-admin-message'),confirmation=document.getElementById('gallery-admin-confirm');
 const csrf=root.dataset.csrf,base='/wedding/api/gallery_admin/';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statuses={draft:'草稿',published:'已發布',hidden:'已隱藏',deleting:'刪除中',ready:'可瀏覽',receiving:'接收中',queued:'等待處理',running:'處理中',done:'已完成',failed:'處理失敗',expiring:'清理暫存中',expired:'暫存已到期，請重新上傳'};
 const jobErrors={UPLOAD_RECEIVE_TIMEOUT:'照片接收逾時，請重新上傳。',UPLOAD_RECEIVE_FAILED:'照片接收中斷，請重新上傳。',GALLERY_PROCESSOR:'此照片暫時無法處理，請確認格式後重試。',GALLERY_PROCESSOR_TIMEOUT:'照片處理逾時，請稍後重試。',GALLERY_ACTOR:'原管理員已無權限，可由目前管理員重新確認並重試。',GALLERY_SOURCE:'照片完整性驗證未通過，請重新上傳。',RETRY_LIMIT:'處理中斷次數過多，請確認後重試。'};
-const ACCEPTED=['image/jpeg','image/png','image/webp'],MAX_BYTES=32*1024*1024,UPLOAD_PARALLEL=3;
+const ACCEPTED=['image/jpeg','image/png','image/webp'],MAX_BYTES=32*1024*1024,SEND_PARALLEL=2;
+// GA46: photos are processed in this browser (gallery-encode.js) one at a time while up to two finished ones are sent.
+let encoder=null,encoderError='';
+const encoderReady=createEncoder().then(e=>{encoder=e;},()=>{encoderError='這個瀏覽器無法在上傳前處理照片，請改用最新版的 Chrome、Edge 或 Safari。';});
 let tab='albums',albums=[],photos=[],activeAlbum=null,offset=null,selected=new Set(),members=[],acl=[],activeMember=null,writeEnabled=false,workerEnabled=false,uploadEnabled=false,confirmAction=null,uploadBusy=false,pollTimer=null,uploadNote='',localUploads=[],pendingUploadJobs=[],pendingDeletes=0,addOpen=false,sorting=false,draft=[],dragId=null;
 const button=(text,action,extra='',primary=false)=>`<button type="button" class="gallery-button${primary?' gallery-primary':''}" data-action="${action}" ${extra}>${text}</button>`;
 const chip=status=>`<span class="ga-chip ga-chip-${escape(status)}">${statuses[status]||escape(status)}</span>`;
@@ -69,40 +73,44 @@ async function loadPhotos(append){clearTimeout(pollTimer);if(!append)uploadNote=
 // Photos marked for deletion leave the grid at once (family members already cannot see them), and each accepted upload
 // shows the administrator's own file as a "處理中" card until the processed photo replaces it.
 // A refresh waits while the administrator is typing, has a settings panel or dialog open, or a batch is still uploading.
-function editingNow(){const el=document.activeElement;return uploadBusy||sorting||addOpen||confirmation.open||!!screen.querySelector('details[open]')||!!(el&&screen.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox'&&el.type!=='file');}
+// GA46: the album keeps refreshing during a batch so finished photos appear at once.
+function editingNow(){return uploadBusy||busyEditing();}
+function busyEditing(){const el=document.activeElement;return sorting||addOpen||confirmation.open||!!screen.querySelector('details[open]')||!!(el&&screen.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox'&&el.type!=='file');}
 function schedulePoll(task){clearTimeout(pollTimer);pollTimer=setTimeout(()=>task().catch(e=>notify(e.message,true)),1000);}
-function notePending(data){pendingUploadJobs=data.pending_upload_jobs||[];pendingDeletes=Number(data.pending_deletes)||0;const aid=data.album.id;localUploads=localUploads.filter(u=>{const keep=u.aid!==aid||!u.job||pendingUploadJobs.includes(u.job);if(!keep)URL.revokeObjectURL(u.url);return keep;});}
-function pollAlbumIfBusy(){if(pendingUploadJobs.length||pendingDeletes||localUploads.some(u=>u.aid===activeAlbum.id))schedulePoll(refreshAlbum);}
-// A card appears as soon as its file starts sending ("上傳中"), turns "處理中" once the server accepts it, and is removed if the send fails or the photo already exists.
-function localCard(u){const pct=Math.round(u.pct||0);return `<article class="ga-photo is-local" data-local="${u.key}"><div class="ga-photo-media"><img src="${escape(u.url)}" alt="${escape(u.name)}"><span class="ga-photo-status">${u.job?'背景處理中':`上傳中 ${pct}%`}</span>${u.job?'':`<span class="ga-photo-progress"><i style="width:${pct}%"></i></span>`}</div><div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(u.name)}">${escape(u.name)}</span></div></article>`;}
-function dropLocal(u){localUploads=localUploads.filter(x=>x!==u);URL.revokeObjectURL(u.url);screen.querySelector(`[data-local="${u.key}"]`)?.remove();}
-function markLocal(u,job){u.job=job;const card=screen.querySelector(`[data-local="${u.key}"]`);if(card)card.outerHTML=localCard(u);}
-function progressLocal(u,pct){u.pct=pct;const card=screen.querySelector(`[data-local="${u.key}"]`);if(!card)return;card.querySelector('.ga-photo-status').textContent=`上傳中 ${Math.round(pct)}%`;const bar=card.querySelector('.ga-photo-progress i');if(bar)bar.style.width=pct+'%';}
+function notePending(data){pendingUploadJobs=data.pending_upload_jobs||[];pendingDeletes=Number(data.pending_deletes)||0;const aid=data.album.id;localUploads=localUploads.filter(u=>{const keep=u.aid!==aid||!u.job||pendingUploadJobs.includes(u.job);if(!keep&&u.url)URL.revokeObjectURL(u.url);return keep;});}
+function pollAlbumIfBusy(){if(uploadBusy)return;/* GA46: during a batch the album refreshes after each finished photo instead */if(pendingUploadJobs.length||pendingDeletes||localUploads.some(u=>u.aid===activeAlbum.id))schedulePoll(refreshAlbum);}
+// GA46: each chosen file gets a card at once: 等待處理 → 電腦處理中 → 上傳中 n%; it leaves when the photo is in the album or the file fails.
+// The card shows the browser-made thumbnail (never the full original, which is heavy on phones).
+function localLabel(u){return u.stage==='proc'?'電腦處理中':u.stage==='send'?`上傳中 ${Math.round(u.pct||0)}%`:u.stage==='done'?'完成':'等待處理';}
+function localCard(u){const pct=u.stage==='send'?Math.round(u.pct||0):0;return `<article class="ga-photo is-local" data-local="${u.key}"><div class="ga-photo-media">${u.url?`<img src="${escape(u.url)}" alt="${escape(u.name)}">`:''}<span class="ga-photo-status">${localLabel(u)}</span>${u.stage==='send'?`<span class="ga-photo-progress"><i style="width:${pct}%"></i></span>`:''}</div><div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(u.name)}">${escape(u.name)}</span></div></article>`;}
+function repaintLocal(u){const card=screen.querySelector(`[data-local="${u.key}"]`);if(card)card.outerHTML=localCard(u);}
+function dropLocal(u){localUploads=localUploads.filter(x=>x!==u);if(u.url)URL.revokeObjectURL(u.url);screen.querySelector(`[data-local="${u.key}"]`)?.remove();}
+function progressLocal(u,pct){u.pct=pct;const card=screen.querySelector(`[data-local="${u.key}"]`);if(!card)return;card.querySelector('.ga-photo-status').textContent=localLabel(u);const bar=card.querySelector('.ga-photo-progress i');if(bar)bar.style.width=pct+'%';}
 function addLocalCard(u){if(!activeAlbum||activeAlbum.id!==u.aid)return;const grid=screen.querySelector('#gallery-photo-grid');if(!grid)return;grid.insertAdjacentHTML('afterbegin',localCard(u));screen.querySelector('#gallery-photo-empty')?.remove();}
 async function refreshAlbum(){
- if(tab!=='albums'||!activeAlbum)return;if(editingNow()){schedulePoll(refreshAlbum);return;}
+ if(tab!=='albums'||!activeAlbum)return;if(busyEditing()){schedulePoll(refreshAlbum);return;}
  const id=activeAlbum.id,loaded=photos.length;let all=[],next=0,data;
  do{data=await api('photos',null,'&album='+encodeURIComponent(id)+(next?'&offset='+next:''));all=all.concat(data.photos);next=data.next;}while(next!==null&&all.length<loaded);
- if(tab!=='albums'||!activeAlbum||activeAlbum.id!==id)return;if(editingNow()){schedulePoll(refreshAlbum);return;}
+ if(tab!=='albums'||!activeAlbum||activeAlbum.id!==id)return;if(busyEditing()){schedulePoll(refreshAlbum);return;}
  activeAlbum=data.album;photos=all;offset=next;notePending(data);selected=new Set([...selected].filter(pid=>photos.some(p=>p.id===pid&&p.status!=='deleting')));renderAlbum();pollAlbumIfBusy();
 }
 async function refreshAlbums(){if(tab!=='albums'||activeAlbum)return;if(editingNow()){schedulePoll(refreshAlbums);return;}await getAlbums();if(tab!=='albums'||activeAlbum)return;renderAlbums();}
 function deleteNote(){const n=photos.filter(p=>p.status==='deleting').length;if(!n)return '';return pendingDeletes?`<p class="ga-note" role="status">正在背景刪除 ${n} 張照片。</p>`:`<p class="ga-note gallery-error" role="status">${n} 張照片刪除未完成，請至「上傳與刪除進度」重試。</p>`;}
-function canUpload(){return activeAlbum&&activeAlbum.status!=='deleting'&&writeEnabled&&workerEnabled&&uploadEnabled;}
+function canUpload(){return activeAlbum&&activeAlbum.status!=='deleting'&&writeEnabled&&workerEnabled&&!encoderError;}
 function uploadSection(){
  const ok=canUpload();
- const reason=activeAlbum.status==='deleting'?'這本相簿正在刪除，無法上傳。':!writeEnabled||!workerEnabled?'上傳與刪除尚未啟用，請先完成管理寫入與背景處理設定。':'網站的網頁上傳開關（GALLERY_UPLOAD_ENABLED）目前關閉，請由管理者開啟，或改用本機匯入工具。刪除照片不受影響。';
+ const reason=activeAlbum.status==='deleting'?'這本相簿正在刪除，無法上傳。':!writeEnabled||!workerEnabled?'上傳與刪除尚未啟用，請先完成管理寫入與背景處理設定。':encoderError+'刪除照片不受影響。';
  return `<section class="ga-upload${ok?'':' is-off'}" aria-label="上傳照片">
   <label class="ga-drop" id="gallery-drop">
    <input id="gallery-upload-files" class="ga-sr" type="file" accept="${ACCEPTED.join(',')}" multiple ${ok&&!uploadBusy?'':'disabled'}>
    <span class="ga-drop-icon">${ok?icon.upload:icon.lock}</span>
-   <span class="ga-drop-copy"><strong>${ok?'拖曳照片到這裡，或<u>點擊選擇照片</u>':'網頁上傳尚未開啟'}</strong><span>${ok?'可一次選取多張，選好後會自動開始上傳 · JPG、PNG、WebP · 每張 32 MB、4,000 萬像素以內':escape(reason)}</span></span>
+   <span class="ga-drop-copy"><strong>${ok?'拖曳照片到這裡，或<u>點擊選擇照片</u>':encoderError&&activeAlbum.status!=='deleting'&&writeEnabled&&workerEnabled?'這個瀏覽器無法處理照片':'網頁上傳尚未開啟'}</strong><span>${ok?'可一次選取多張，選好後會自動在這台裝置處理並上傳 · JPG、PNG、WebP · 每張 32 MB、4,000 萬像素以內':escape(reason)}</span></span>
   </label>
   <div class="ga-upload-status" id="gallery-upload-status" ${uploadNote||uploadBusy?'':'hidden'}>
    <p id="gallery-upload-progress" role="status" aria-live="polite">${escape(uploadNote)}</p>
    <progress id="gallery-upload-bar" max="100" value="0" hidden></progress>
   </div>
-  ${ok?'<p class="ga-hint">原圖完整保留，預覽採原始尺寸 WebP。上傳後於背景處理，完成前不會顯示給家人；上傳途中離開頁面會中斷尚未送出的檔案。</p>':''}
+  ${ok?'<p class="ga-hint">原圖完整保留。預覽與縮圖會先在這台裝置產生再上傳，每張傳完就會出現在相簿。上傳途中請不要關閉或離開這個頁面；用手機上傳時請保持螢幕亮著。</p>':''}
  </section>`;
 }
 function photoCard(p){
@@ -192,8 +200,8 @@ function memberEditor(){
 async function renderJobs(){
  const jobs=await api('jobs');
  const kind=k=>k==='upload'?'照片上傳':k==='delete_album'?'整本相簿刪除':'照片刪除';
- screen.innerHTML=`<header class="ga-head"><div><h2 class="ga-title">上傳與刪除進度</h2><p class="ga-sub">背景處理完成後，照片才會出現在相簿中；失敗的工作可以重試。</p></div></header>
- ${jobs.length?`<div class="gallery-panel ga-list">${jobs.map(j=>`<article class="ga-row"><div class="ga-row-main"><strong>${kind(j.kind)}</strong><span>${escape(j.album_title||'已刪除相簿')}</span>${j.status==='failed'?`<span class="gallery-error">${escape(jobErrors[j.last_error]||'處理未完成，請稍後重試。')}</span>`:''}</div><time>${when(j.created_at)}</time>${chip(j.status)}<span class="ga-row-act">${j.status==='failed'&&(j.kind!=='upload'||uploadEnabled)?button('重試','retry-job',`data-id="${j.id}"`):''}</span></article>`).join('')}</div>`:`<div class="ga-empty"><strong>目前沒有上傳或刪除工作</strong></div>`}`;
+ screen.innerHTML=`<header class="ga-head"><div><h2 class="ga-title">上傳與刪除進度</h2><p class="ga-sub">照片上傳完成就會出現在相簿；刪除在背景進行。上傳失敗的照片請在相簿頁重新上傳。</p></div></header>
+ ${jobs.length?`<div class="gallery-panel ga-list">${jobs.map(j=>`<article class="ga-row"><div class="ga-row-main"><strong>${kind(j.kind)}</strong><span>${escape(j.album_title||'已刪除相簿')}</span>${j.status==='failed'?`<span class="gallery-error">${escape(jobErrors[j.last_error]||'處理未完成，請稍後重試。')}</span>`:''}</div><time>${when(j.created_at)}</time>${chip(j.status)}<span class="ga-row-act">${j.status==='failed'&&(j.kind!=='upload'||(uploadEnabled&&!j.direct))?button('重試','retry-job',`data-id="${j.id}"`):''}</span></article>`).join('')}</div>`:`<div class="ga-empty"><strong>目前沒有上傳或刪除工作</strong></div>`}`;
  if(tab==='jobs'&&jobs.some(j=>['receiving','queued','running','expiring'].includes(j.status)))pollTimer=setTimeout(()=>renderJobs().catch(e=>notify(e.message,true)),3000);
 }
 async function renderLogs(){
@@ -203,27 +211,41 @@ async function renderLogs(){
 }
 
 /* ---------- 上傳 ---------- */
-function uploadFile(file,aid,onProgress){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST',base+'upload.php');xhr.setRequestHeader('X-CSRF-Token',csrf);xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total*100);};xhr.onload=()=>{try{const data=JSON.parse(xhr.responseText);if(xhr.status>=400||!data.ok)reject(Error(data.error||'上傳失敗'));else resolve(data.data);}catch{reject(Error('上傳未完成，請重新整理後查看進度'));}};xhr.onerror=()=>reject(Error('網路中斷，請稍後重新上傳'));xhr.ontimeout=()=>reject(Error('上傳逾時，請查看進度後重試'));xhr.timeout=180000;const body=new FormData();body.append('album_id',aid);body.append('photo',file);xhr.send(body);});}
-// Several files go out at once (UPLOAD_PARALLEL); each gets its own card with a progress bar, and the panel shows the overall count and bytes.
+function uploadFile(file,made,aid,onProgress){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST',base+'upload.php');xhr.setRequestHeader('X-CSRF-Token',csrf);xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total*100);};xhr.onload=()=>{try{const data=JSON.parse(xhr.responseText);if(xhr.status>=400||!data.ok)reject(Error(data.error||'上傳失敗'));else resolve(data.data);}catch{reject(Error('上傳未完成，請重新整理後確認'));}};xhr.onerror=()=>reject(Error('網路中斷，請稍後重新上傳'));xhr.ontimeout=()=>reject(Error('上傳逾時，請重新上傳'));xhr.timeout=600000;const body=new FormData();body.append('album_id',aid);body.append('photo',file);for(const kind of ['preview','medium','thumbnail'])body.append(kind,made[kind],kind+'.webp');xhr.send(body);});}
+async function keepAwake(){try{return await navigator.wakeLock?.request('screen');}catch{return null;}}
+// GA46: one photo is processed at a time (bounded memory on phones); while it is processed, up to SEND_PARALLEL finished ones are sent.
 async function upload(list){
- const files=[...list];if(!files.length)return;if(uploadBusy){notify('上一批照片還在傳送中，請稍候。');return;}if(!canUpload())throw Error('網頁上傳尚未開啟');
- const aid=activeAlbum.id,failures=[],queue=[];let completed=0,duplicates=0,finished=0;
- for(const file of files){if(!ACCEPTED.includes(file.type))failures.push(file.name+'：格式不支援');else if(file.size>MAX_BYTES)failures.push(file.name+'：超過 32 MB');else queue.push(file);}
- const total=queue.length,status=document.getElementById('gallery-upload-status'),progress=document.getElementById('gallery-upload-progress'),bar=document.getElementById('gallery-upload-bar'),input=document.getElementById('gallery-upload-files'),drop=document.getElementById('gallery-drop');
- const totalBytes=queue.reduce((s,f)=>s+f.size,0)||1,loaded=new Map();
- const paint=()=>{const sent=[...loaded.values()].reduce((s,v)=>s+v,0);bar.value=Math.min(100,sent/totalBytes*100);progress.textContent=`正在上傳 ${finished}/${total} 張（${Math.round(bar.value)}%）`;};
- uploadBusy=true;status.hidden=false;bar.hidden=!total;input.disabled=true;drop.classList.add('is-busy');paint();
+ const files=[...list];if(!files.length)return;if(uploadBusy){notify('上一批照片還在處理中，請稍候。');return;}
+ await encoderReady;if(!canUpload())throw Error(encoderError||'網頁上傳尚未開啟');
+ const aid=activeAlbum.id,failures=[],items=[];let completed=0,duplicates=0,finished=0;
+ for(const file of files){if(!ACCEPTED.includes(file.type))failures.push(file.name+'：格式不支援');else if(file.size>MAX_BYTES)failures.push(file.name+'：超過 32 MB');else items.push({aid,job:null,key:Math.random().toString(36).slice(2),name:file.name,file,url:'',stage:'wait',pct:0});}
+ const total=items.length,el=id=>document.getElementById(id);
+ const paint=()=>{const bar=el('gallery-upload-bar'),progress=el('gallery-upload-progress');if(!bar||!progress)return;const partial=items.reduce((t,u)=>t+(u.stage==='proc'?0.25:u.stage==='send'?0.5+(u.pct||0)/200:0),0);bar.hidden=!total;bar.value=total?Math.min(100,(finished+partial)/total*100):0;const proc=items.filter(u=>u.stage==='proc').length,send=items.filter(u=>u.stage==='send').length;uploadNote=`在這台裝置處理照片並上傳：已完成 ${finished}/${total} 張（處理中 ${proc} 張、上傳中 ${send} 張）。請先不要關閉這個頁面。`;progress.textContent=uploadNote;};
+ const lock=await keepAwake();
+ uploadBusy=true;el('gallery-upload-status').hidden=false;el('gallery-upload-files').disabled=true;el('gallery-drop').classList.add('is-busy');
+ for(const u of [...items].reverse()){localUploads.push(u);addLocalCard(u);}paint();
+ const sending=new Set();
+ const finish=(u,error)=>{if(error)failures.push(u.name+'：'+error.message);u.stage='done';u.file=null;finished++;dropLocal(u);paint();};
+ const send=async(u,made)=>{u.stage='send';u.pct=0;repaintLocal(u);paint();
+  try{const result=await uploadFile(u.file,made,aid,pct=>{progressLocal(u,pct);paint();});completed++;if(result.duplicate)duplicates++;finish(u);if(!result.duplicate&&activeAlbum&&activeAlbum.id===aid)schedulePoll(refreshAlbum);}
+  catch(error){finish(u,error);}};
  try{
-  const worker=async()=>{for(let file=queue.shift();file;file=queue.shift()){
-   const u={aid,job:null,key:Math.random().toString(36).slice(2),name:file.name,url:URL.createObjectURL(file),pct:0};localUploads.push(u);addLocalCard(u);
-   try{const result=await uploadFile(file,aid,value=>{loaded.set(u.key,file.size*value/100);progressLocal(u,value);paint();});completed++;if(result.duplicate){duplicates++;dropLocal(u);}else markLocal(u,result.job_id);}
-   catch(error){dropLocal(u);failures.push(file.name+'：'+error.message);}
-   finally{loaded.set(u.key,file.size);finished++;paint();}
-  }};
-  await Promise.all(Array.from({length:Math.min(UPLOAD_PARALLEL,total)},worker));
-  progress.textContent=`已送出 ${completed}/${files.length} 張${duplicates?`，略過已存在 ${duplicates} 張`:''}。${failures.length?'\n未上傳：\n'+failures.join('\n'):'下方「背景處理中」的照片完成後會自動換成正式預覽。'}`;
-  uploadNote=progress.textContent;notify(failures.length?`有 ${failures.length} 張未上傳，請看上傳區的說明。`:'照片已送出，背景處理中。',failures.length>0);
- }finally{uploadBusy=false;input.disabled=false;input.value='';drop.classList.remove('is-busy');bar.hidden=true;if(completed>duplicates&&activeAlbum&&activeAlbum.id===aid)schedulePoll(refreshAlbum);}
+  for(const u of items){
+   while(sending.size>=SEND_PARALLEL)await Promise.race(sending);
+   try{
+    const sha=await sha256(u.file);
+    if(sha&&(await api('photo_exists',null,'&album='+encodeURIComponent(aid)+'&sha='+sha)).exists){completed++;duplicates++;finish(u);continue;}
+    u.stage='proc';repaintLocal(u);paint();
+    const made=await encoder.process(u.file);
+    u.url=URL.createObjectURL(made.thumbnail);
+    const task=send(u,made).finally(()=>sending.delete(task));sending.add(task);
+   }catch(error){finish(u,error);}
+  }
+  await Promise.all(sending);
+  const added=completed-duplicates;
+  uploadNote=`已上傳 ${added}/${files.length} 張${duplicates?`，略過已存在 ${duplicates} 張`:''}。${failures.length?'\n未上傳：\n'+failures.join('\n'):''}`;
+  notify(failures.length?`有 ${failures.length} 張未上傳，請看上傳區的說明。`:`${added} 張照片已上傳完成。`,failures.length>0);
+ }finally{uploadBusy=false;try{await lock?.release();}catch{}if(activeAlbum&&activeAlbum.id===aid&&tab==='albums'){await refreshAlbum().catch(()=>{});}const input=el('gallery-upload-files'),drop=el('gallery-drop'),progress=el('gallery-upload-progress'),bar=el('gallery-upload-bar');if(input){input.disabled=!canUpload();input.value='';}drop?.classList.remove('is-busy');if(bar)bar.hidden=true;if(progress){progress.textContent=uploadNote;el('gallery-upload-status').hidden=!uploadNote;}}
 }
 // GA45: album sort mode drag and drop (cards only; file drops go to the upload area above).
 root.addEventListener('dragstart',e=>{const card=e.target.closest?.('.ga-sort-card');if(!card)return;dragId=card.dataset.sortId;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId);card.classList.add('is-dragging');screen.querySelector('.ga-albums')?.classList.add('is-sorting');});

@@ -52,10 +52,14 @@ final class GalleryR2 {
         // Reuse the strict immutable object whitelist; this does not contact R2.
         $this->signedRead($key);
     }
-    public function putFile(string $key,string $path,string $mime,string $sha,bool $attachment=false): bool {
+    // $replace (GA46): a derivative left by an earlier failed browser upload may differ byte-for-byte;
+    // the caller guarantees no photo row and no other sender uses the key, so it is replaced.
+    public function putFile(string $key,string $path,string $mime,string $sha,bool $attachment=false,bool $replace=false): bool {
         $this->privateKey($key);$size=filesize($path);
         $item=['key'=>$key,'size'=>$size,'mime'=>$mime,'sha256'=>$sha];
-        try{$this->verify($item);return false;}catch(Aws\S3\Exception\S3Exception $e){if($e->getStatusCode()!==404)throw $e;}
+        try{$this->verify($item);return false;}
+        catch(Aws\S3\Exception\S3Exception $e){if($e->getStatusCode()!==404)throw $e;}
+        catch(AppException $e){if(!$replace||$e->category!=='GALLERY_OBJECT_MISMATCH')throw $e;$this->remove($key);}
         $stream=fopen($path,'rb');
         try{
             $this->client->putObject(['Bucket'=>$this->config['bucket'],'Key'=>$key,'Body'=>$stream,'ContentLength'=>$size,
