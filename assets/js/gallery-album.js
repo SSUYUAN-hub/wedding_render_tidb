@@ -235,8 +235,29 @@ async function saveToPhotos(ids,batch){
   doneBox.querySelector('.gp-save-close').onclick=()=>{saveDialog.close();status.textContent=`已存 ${to} / ${ids.length} 張；要繼續請重新選取剩下的照片。`;};};
 }
 let opening=false;
-async function open(index,autoplay=false){if(viewer||opening||!photos[index])return;opening=true;try{await authorize(photos[index]);const {default:PhotoSwipe}=await import('/wedding/assets/vendor/photoswipe/photoswipe.esm.min.js');viewer=new PhotoSwipe({dataSource:photos.map(p=>({src:p.full,width:p.width,height:p.height,alt:p.name,photoId:p.id})),index,mainClass:'gp-swipe'+(autoplay?' gp-story':'')+(selecting?' gp-selection-viewer':''),bgOpacity:1,showHideAnimationType:'fade',initialZoomLevel:'fit',secondaryZoomLevel:1,maxZoomLevel:2,loop:false,wheelToZoom:true,imageClickAction:autoplay?togglePhotoPlayback:false,tapAction:autoplay?((point,event)=>{if(event.target.closest('.pswp__img'))togglePhotoPlayback();}):false,doubleTapAction:false,bgClickAction:false,arrowPrevSVG:chevronIcon,arrowNextSVG:chevronIcon,closeTitle:'返回相簿',zoomTitle:'放大或縮小',arrowPrevTitle:'上一張',arrowNextTitle:'下一張',paddingFn:viewport=>autoplay?storyPadding(viewport):({top:desktopMedia.matches?0:60,bottom:desktopMedia.matches?0:60,left:innerWidth<600?44:52,right:innerWidth<600?44:52})});
+// GA54: like Google Photos, the viewer opens at once from the thumbnail already on screen (zoom out of the grid,
+// thumbnail shown enlarged while the sharp image loads) and zooms back into the grid on close. The slideshow keeps
+// its fade. A thumbnail that is not loaded or not on screen falls back to a fade.
+const thumbOf=i=>cards[i]?.querySelector('.gp-open img');
+const thumbShown=img=>{if(!img||!img.complete||!img.naturalWidth)return false;const r=img.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight;};
+async function open(index,autoplay=false){if(viewer||opening||!photos[index])return;opening=true;try{const ready=authorize(photos[index]);if(autoplay||!thumbShown(thumbOf(index)))await ready;else ready.catch(()=>{});const {default:PhotoSwipe}=await import('/wedding/assets/vendor/photoswipe/photoswipe.esm.min.js');viewer=new PhotoSwipe({dataSource:photos.map((p,i)=>{const img=thumbOf(i);return {src:p.full,msrc:img&&img.complete&&img.naturalWidth?img.currentSrc:undefined,element:img||undefined,width:p.width,height:p.height,alt:p.name,photoId:p.id};}),index,mainClass:'gp-swipe'+(autoplay?' gp-story':'')+(selecting?' gp-selection-viewer':''),bgOpacity:1,showHideAnimationType:autoplay?'fade':'zoom',showAnimationDuration:220,hideAnimationDuration:220,initialZoomLevel:'fit',secondaryZoomLevel:1,maxZoomLevel:2,loop:false,wheelToZoom:true,imageClickAction:autoplay?togglePhotoPlayback:false,tapAction:autoplay?((point,event)=>{if(event.target.closest('.pswp__img'))togglePhotoPlayback();}):false,doubleTapAction:false,bgClickAction:false,arrowPrevSVG:chevronIcon,arrowNextSVG:chevronIcon,closeTitle:'返回相簿',zoomTitle:'放大或縮小',arrowPrevTitle:'上一張',arrowNextTitle:'下一張',paddingFn:viewport=>autoplay?storyPadding(viewport):({top:desktopMedia.matches?0:60,bottom:desktopMedia.matches?0:60,left:innerWidth<600?44:52,right:innerWidth<600?44:52})});
 const instance=viewer,retriedImages=new Set();
+// Zoom back only into a thumbnail that is loaded and visible: scroll the grid to the current photo first.
+instance.addFilter('thumbEl',(el,data,i)=>{if(autoplay)return null;const img=thumbOf(i);if(img){const r=img.getBoundingClientRect();if(r.bottom<=0||r.top>=innerHeight)img.scrollIntoView({block:'center',behavior:'instant'});}return thumbShown(img)?img:null;});
+// GA54: arrow buttons and keys switch with a short slide + cross-fade (about 0.3 s, like Google Photos); PhotoSwipe
+// would cut straight to the next photo. Swiping keeps following the finger; the slideshow keeps its own transition.
+if(!autoplay){const jump=instance.goTo.bind(instance),reduce=matchMedia('(prefers-reduced-motion: reduce)');let running=[];
+ const step=dir=>{const target=instance.potentialIndex+dir;if(target<0||target>=instance.getNumItems())return;
+  for(const a of running)a.finish();running=[];
+  const from=instance.currSlide,shown=from?.holderElement?.querySelector('.pswp__img:not(.pswp__img--placeholder)[src]')||from?.holderElement?.querySelector('.pswp__img');
+  if(reduce.matches||!shown||(from&&from.currZoomLevel>from.zoomLevels.initial+.01)){jump(target);return;}
+  const r=shown.getBoundingClientRect(),ghost=shown.cloneNode(false);ghost.removeAttribute('srcset');ghost.src=shown.currentSrc||shown.src;ghost.className='gp-switch-ghost';ghost.setAttribute('aria-hidden','true');
+  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});instance.scrollWrap.querySelector('.pswp__container').after(ghost);
+  jump(target);const holder=instance.currSlide?.holderElement,d=Math.round(Math.min(288,innerWidth*.2))*dir,timing={duration:300,easing:'cubic-bezier(0.2,0,0,1)'};
+  const out=ghost.animate([{translate:'0 0',opacity:1},{translate:`${-d}px 0`,opacity:0}],timing);out.finished.catch(()=>{}).finally(()=>ghost.remove());running.push(out);
+  if(holder)running.push(holder.animate([{translate:`${d}px 0`,opacity:0},{translate:'0 0',opacity:1}],timing));};
+ instance.next=()=>step(1);instance.prev=()=>step(-1);instance.on('destroy',()=>{for(const a of running)a.finish();});}
+instance.addFilter('placeholderSrc',(src,content)=>{const img=thumbOf(content.index);return img&&img.complete&&img.naturalWidth?img.currentSrc:src;});
 // Authorize each slide right before PhotoSwipe loads it (neighbours, long stays, slideshow).
 instance.on('contentLoadImage',event=>{const {content,isLazy}=event,photo=photoById.get(content.data.photoId);if(!photo)return;
  if(photo.authorizedUntil>Date.now()&&photo.full){content.data.src=photo.full;return;}

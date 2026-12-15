@@ -19,12 +19,12 @@ $boot=json_encode(['album'=>['id'=>$album['id'],'title'=>$album['title'],'can_do
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="gallery-csrf" content="<?=gallery_escape($_SESSION['csrf'])?>">
 <title><?=gallery_escape($album['title'])?>・家庭相簿</title>
 <link rel="stylesheet" href="/wedding/assets/vendor/photoswipe/photoswipe.css">
-<link rel="stylesheet" href="/wedding/assets/css/gallery-album.css?v=GA53">
+<link rel="stylesheet" href="/wedding/assets/css/gallery-album.css?v=GA54">
 <script>/* GA39: a cross-page transition the browser aborts (other page not opted in, reduced motion) is harmless; keep it out of the error log. */for(const t of ["pageswap","pagereveal"])addEventListener(t,e=>{const v=e.viewTransition;if(v)for(const p of [v.ready,v.finished,v.updateCallbackDone])p&&p.catch(()=>{});});</script>
 <noscript><style>#gp-review{opacity:1!important}.gallery-route-spinner{display:none}</style></noscript>
 </head><body class="gallery-album-page">
 <div class="gallery-route-spinner show" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="18"/></svg></div>
 <div id="gp-review" class="gp"><noscript><p>請開啟瀏覽器的 JavaScript 以瀏覽相簿。<a href="/wedding/gallery/">返回所有相簿</a></p></noscript></div>
 <script type="application/json" id="gallery-album-data"><?=$boot?></script>
-<script src="/wedding/assets/js/gallery-album.js?v=GA53" defer></script>
+<script src="/wedding/assets/js/gallery-album.js?v=GA54" defer></script>
 </body></html>

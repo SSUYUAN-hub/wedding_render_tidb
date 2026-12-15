@@ -128,3 +128,4 @@ body.gallery-album-page{background:#111;color:#eee}.gp{padding:0 0 28px;backgrou
 .gp-back-top span{font:500 9px/1.4 system-ui,sans-serif;letter-spacing:.12em}
 .gp-back-top:hover{background:#eee4d2}
 .gp-dialog{box-sizing:border-box}.gp-dialog *{box-sizing:border-box}
+.gp-switch-ghost{position:fixed;z-index:1;margin:0;pointer-events:none;object-fit:fill;max-width:none}
