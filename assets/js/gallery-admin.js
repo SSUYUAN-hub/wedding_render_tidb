@@ -1,6 +1,7 @@
 import PhotoSwipe from '/wedding/assets/vendor/photoswipe/photoswipe.esm.min.js';
 import {createProcessor,sha256} from '/wedding/assets/js/gallery-encode.js';
 const root=document.getElementById('gallery-admin'),screen=document.getElementById('gallery-admin-screen'),message=document.getElementById('gallery-admin-message'),confirmation=document.getElementById('gallery-admin-confirm');
+const photoDialog=document.getElementById('gallery-photo-dialog'); // GA51
 const csrf=root.dataset.csrf,base='/wedding/api/gallery_admin/';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statuses={draft:'草稿',published:'已發布',hidden:'已隱藏',deleting:'刪除中',ready:'可瀏覽',receiving:'接收中',queued:'等待處理',running:'處理中',done:'已完成',failed:'處理失敗',expiring:'清理暫存中',expired:'暫存已到期，請重新上傳'};
@@ -75,7 +76,7 @@ async function loadPhotos(append){clearTimeout(pollTimer);if(!append)uploadNote=
 // A refresh waits while the administrator is typing, has a settings panel or dialog open, or a batch is still uploading.
 // GA46: the album keeps refreshing during a batch so finished photos appear at once.
 function editingNow(){return uploadBusy||busyEditing();}
-function busyEditing(){const el=document.activeElement;return sorting||addOpen||confirmation.open||!!screen.querySelector('details[open]')||!!(el&&screen.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox'&&el.type!=='file');}
+function busyEditing(){const el=document.activeElement;return sorting||addOpen||confirmation.open||photoDialog.open||!!screen.querySelector('details[open]')||!!(el&&screen.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox'&&el.type!=='file');}
 function schedulePoll(task){clearTimeout(pollTimer);pollTimer=setTimeout(()=>task().catch(e=>notify(e.message,true)),1000);}
 function notePending(data){pendingUploadJobs=data.pending_upload_jobs||[];pendingDeletes=Number(data.pending_deletes)||0;const aid=data.album.id,loadedIds=new Set(photos.map(p=>p.id));localUploads=localUploads.filter(u=>{const keep=u.aid!==aid||(u.photoId?!loadedIds.has(u.photoId):!u.job||pendingUploadJobs.includes(u.job));if(!keep&&u.url)URL.revokeObjectURL(u.url);return keep;});}
 function pollAlbumIfBusy(){if(uploadBusy)return;/* GA46: during a batch the album refreshes after each finished photo instead */if(pendingUploadJobs.length||pendingDeletes||localUploads.some(u=>u.aid===activeAlbum.id&&u.stage!=='ready'))schedulePoll(refreshAlbum);}
@@ -89,8 +90,8 @@ function progressLocal(u,pct){u.pct=pct;const card=screen.querySelector(`[data-l
 function addLocalCard(u){if(!activeAlbum||activeAlbum.id!==u.aid)return;const grid=screen.querySelector('#gallery-photo-grid');if(!grid)return;grid.insertAdjacentHTML('afterbegin',localCard(u));screen.querySelector('#gallery-photo-empty')?.remove();}
 // GA47: while the settings form on the right is being edited, a refresh updates only the photo grid and count.
 // It still waits for an open dialog, album sorting, or a photo's own settings being edited inside the grid.
-function gridBusy(){const grid=screen.querySelector('#gallery-photo-grid'),el=document.activeElement;return sorting||addOpen||confirmation.open||!!(grid&&(grid.querySelector('details[open]')||(el&&grid.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox')));}
-function photoCountText(){const a=activeAlbum;return `${a.photo_count??photos.filter(p=>p.status!=='deleting').length} 張照片${a.description?' · '+escape(a.description):''}`;}
+function gridBusy(){const grid=screen.querySelector('#gallery-photo-grid'),el=document.activeElement;return sorting||addOpen||confirmation.open||!!(grid&&(photoDialog.open||(el&&grid.contains(el)&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='checkbox')));}
+function photoCountText(){const a=activeAlbum;return `${a.code?'相簿代碼 '+escape(a.code)+' · ':''}${a.photo_count??photos.filter(p=>p.status!=='deleting').length} 張照片${a.description?' · '+escape(a.description):''}`;}
 function patchGrid(){
  const grid=screen.querySelector('#gallery-photo-grid');if(!grid){renderAlbum();return;}
  const visible=photos.filter(p=>p.status!=='deleting'),locals=localUploads.filter(u=>u.aid===activeAlbum.id);
@@ -142,11 +143,35 @@ function photoCard(p){
    <label class="ga-check"><input type="checkbox" aria-label="選取 ${escape(p.name)}" data-select="${p.id}" ${on?'checked':''}><span></span></label>
    ${p.status!=='ready'?`<span class="ga-photo-chip">${chip(p.status)}</span>`:''}${activeAlbum.cover_photo_id===p.id?'<span class="ga-cover-badge">★ 封面</span>':''}
   </div>
-  <div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(p.name)}">${escape(p.name)}</span>${p.status==='ready'?coverButton(p.id):''}
-   <details class="ga-photo-more"><summary>設定</summary><form class="gallery-photo-form" data-id="${p.id}"><label>順序<input type="number" name="sort_order" value="${p.order}" min="-1000000" max="1000000"></label><label>顯示<select name="status"><option value="ready" ${p.status==='ready'?'selected':''}>可瀏覽</option><option value="hidden" ${p.status==='hidden'?'selected':''}>隱藏</option></select></label><button class="gallery-button gallery-primary">儲存</button></form></details>
+  <div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(p.name)}">${escape(p.name)}</span>
+   <div class="ga-photo-actions">${p.status==='ready'?coverButton(p.id):''}<button type="button" class="ga-photo-settings" data-action="photo-settings" data-id="${p.id}" aria-label="${escape(p.name)} 的設定">設定</button></div>
   </div>
  </article>`;
 }
+// GA51: photo settings in a dialog (the card no longer grows). Photos without an EXIF shooting date may use the upload
+// date (default) or a date the admin chooses; the name preview follows the choice.
+const ymd=d=>String(d||'').slice(0,10);
+function nameWith(p,date){const a=activeAlbum;if(!a.code||!p.photo_no||!date)return p.name;return `${a.code}-${date.replaceAll('-','')}-${String(p.photo_no).padStart(4,'0')}.${p.name_ext||'jpg'}`;}
+function openPhotoSettings(p){
+ const source=p.name_date_source,custom=source==='manual',date=custom?ymd(p.name_date):ymd(p.upload_date);
+ const dateBlock=source==='exif'?`<div class="ga-note"><span>拍攝時間（從照片讀取）</span><strong>${escape(String(p.taken_at||'').slice(0,16).replaceAll('-','/'))}</strong></div>`
+  :!source?`<div class="ga-note"><span>拍攝時間</span><strong>讀取中，稍後會自動套用到檔名。</strong></div>`
+  :`<fieldset class="ga-note"><legend>檔名日期（照片沒有拍攝時間）</legend>
+    <label><input type="radio" name="date_mode" value="upload" ${custom?'':'checked'}>使用上傳日期 ${escape(ymd(p.upload_date).replaceAll('-','/'))}</label>
+    <label><input type="radio" name="date_mode" value="custom" ${custom?'checked':''}>自行指定拍攝日期</label>
+    <input type="date" name="name_date" value="${escape(date)}" min="1900-01-01" max="2100-12-31" ${custom?'':'hidden'} aria-label="拍攝日期">
+    <span class="gallery-muted">檔名會變成：<b data-name-preview>${escape(nameWith(p,date))}</b></span></fieldset>`;
+ photoDialog.innerHTML=`<form class="gallery-photo-form" data-id="${p.id}">
+  <div class="ga-photo-dialog-head"><img src="${escape(p.thumbnail)}" alt=""><div><h2 id="gallery-photo-dialog-title">${escape(p.name)}</h2><p class="gallery-muted">原始檔名：${escape(p.original_name||p.name)}</p></div></div>
+  ${dateBlock}
+  <label>順序<input type="number" name="sort_order" value="${p.order}" min="-1000000" max="1000000" required></label>
+  <label>顯示<select name="status"><option value="ready" ${p.status==='ready'?'selected':''}>可瀏覽</option><option value="hidden" ${p.status==='hidden'?'selected':''}>隱藏</option></select></label>
+  <div class="gallery-actions"><button type="button" class="gallery-button" data-action="photo-settings-close">取消</button><button class="gallery-button gallery-primary">儲存</button></div></form>`;
+ photoDialog.showModal();
+}
+photoDialog.addEventListener('input',e=>{const form=photoDialog.querySelector('form');const p=photos.find(x=>x.id===form?.dataset.id);if(!p||!form.elements.date_mode)return;
+ const custom=form.elements.date_mode.value==='custom',input=form.elements.name_date;input.hidden=!custom;
+ form.querySelector('[data-name-preview]').textContent=nameWith(p,custom?input.value:ymd(p.upload_date));});
 function renderAlbum(){
  const a=activeAlbum,disabled=a.status==='deleting',off=disabled?'disabled':'';
  const visible=photos.filter(p=>p.status!=='deleting'),locals=localUploads.filter(u=>u.aid===a.id);
@@ -294,12 +319,14 @@ root.addEventListener('change',e=>{
 });
 root.addEventListener('submit',async e=>{
  const form=e.target;if(!form.matches('#gallery-create-album,#gallery-album-form,#gallery-member-create,#gallery-member-edit,#gallery-acl-form,.gallery-photo-form'))return;e.preventDefault();const data=Object.fromEntries(new FormData(form));const submit=form.querySelector('button[type=submit],button:not([type])');if(submit)submit.disabled=true;
- try{if(form.id==='gallery-create-album'){const result=await api('album_create',data);addOpen=false;await getAlbums();activeAlbum=albums.find(a=>a.id===result.id);await loadPhotos(false);}else if(form.id==='gallery-album-form'){await api('album_save',{...data,id:activeAlbum.id,sort_order:Number(activeAlbum.sort_order)||0});await reload();}else if(form.id==='gallery-member-create'){const result=await api('member_save',{...data,status:'active'});activeMember={id:result.id};await renderMembers();}else if(form.id==='gallery-member-edit'){await api('member_save',{...data,id:activeMember.id});await renderMembers();}else if(form.id==='gallery-acl-form'){await api('acl_save',{member_id:activeMember.id,permissions:Object.fromEntries(Object.entries(data).map(([id,value])=>[id,Number(value)]))});await renderMembers();}else{await api('photo_save',{...data,id:form.dataset.id,album_id:activeAlbum.id,sort_order:Number(data.sort_order)});await reload();}notify('已儲存。');}catch(error){notify(error.message,true);}finally{if(submit)submit.disabled=false;}
+ try{if(form.id==='gallery-create-album'){const result=await api('album_create',data);addOpen=false;await getAlbums();activeAlbum=albums.find(a=>a.id===result.id);await loadPhotos(false);}else if(form.id==='gallery-album-form'){await api('album_save',{...data,id:activeAlbum.id,sort_order:Number(activeAlbum.sort_order)||0});await reload();}else if(form.id==='gallery-member-create'){const result=await api('member_save',{...data,status:'active'});activeMember={id:result.id};await renderMembers();}else if(form.id==='gallery-member-edit'){await api('member_save',{...data,id:activeMember.id});await renderMembers();}else if(form.id==='gallery-acl-form'){await api('acl_save',{member_id:activeMember.id,permissions:Object.fromEntries(Object.entries(data).map(([id,value])=>[id,Number(value)]))});await renderMembers();}else{const body={status:data.status,id:form.dataset.id,album_id:activeAlbum.id,sort_order:Number(data.sort_order)};if(data.date_mode){if(data.date_mode==='custom'&&!data.name_date)throw Error('請選擇拍攝日期');body.name_date=data.date_mode==='custom'?data.name_date:null;}await api('photo_save',body);photoDialog.close();await reload();}notify('已儲存。');}catch(error){notify(error.message,true);}finally{if(submit)submit.disabled=false;}
 });
 root.addEventListener('click',async e=>{
  const tabButton=e.target.closest('[data-tab]');if(tabButton){if(uploadBusy){notify('請等待這批檔案傳送完成，再切換頁面。');return;}tab=tabButton.dataset.tab;sorting=false;addOpen=false;dragId=null;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===tabButton)));notify('');try{await reload();}catch(error){notify(error.message,true);}return;}
  const trigger=e.target.closest('[data-action]');if(!trigger||trigger.disabled)return;const action=trigger.dataset.action;
  try{if(uploadBusy&&!['preview','preview-local','set-cover'].includes(action))throw Error('請先等待這批檔案傳送完成');
+  if(action==='photo-settings'){const p=photos.find(x=>x.id===trigger.dataset.id);if(p)openPhotoSettings(p);return;}
+  if(action==='photo-settings-close'){photoDialog.close();return;}
   if(action==='open-album'){activeAlbum=albums.find(a=>a.id===trigger.dataset.id);selected.clear();await loadPhotos(false);}
   else if(action==='add-open'){addOpen=true;renderAlbums();}
   else if(action==='add-close'){addOpen=false;renderAlbums();}

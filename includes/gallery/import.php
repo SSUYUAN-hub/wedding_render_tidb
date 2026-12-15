@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/manifest.php';
+require_once __DIR__ . '/names.php';
 
 // $verify performs independent HEAD checks; the JSON upload receipt is never trusted.
 function gallery_import(PDO $db, array $rows, callable $verify, bool $apply, ?callable $guard = null): array {
@@ -17,8 +18,8 @@ function gallery_import(PDO $db, array $rows, callable $verify, bool $apply, ?ca
                 $find = $db->prepare('SELECT wedding_id FROM gallery_albums WHERE id=? FOR UPDATE');
                 $find->execute([$aid]); $a = $find->fetch();
                 if ($a && (int)$a['wedding_id'] !== $r['wedding_id']) throw new AppException('GALLERY_SCOPE', '相簿婚禮範圍不一致');
-                if (!$a) $db->prepare('INSERT INTO gallery_albums (id,wedding_id,title,status) VALUES (?,?,?,\'draft\')')
-                    ->execute([$aid, $r['wedding_id'], $r['album_title']]);
+                if (!$a) $db->prepare('INSERT INTO gallery_albums (id,wedding_id,title,code,status) VALUES (?,?,?,?,\'draft\')')
+                    ->execute([$aid, $r['wedding_id'], $r['album_title'], gallery_next_album_code($db, (int)$r['wedding_id'])]);
                 $albums[$aid] = true;
             }
             $values = ['id' => $r['photo_id'], 'album_id' => $aid, 'original_key' => $r['files']['original']['key'],
@@ -49,6 +50,9 @@ function gallery_import(PDO $db, array $rows, callable $verify, bool $apply, ?ca
                 $existing++; continue;
             }
             $values += ['original_name' => $r['original_name'], 'sort_order' => $r['sort_order'], 'status' => 'ready'];
+            // GA51: number given at insert; the name date when the caller knows it (web upload), else the worker reads it later.
+            $values['photo_no'] = gallery_next_photo_no($db, $aid);
+            if (!empty($r['name_date'])) $values += ['taken_at' => $r['taken_at'] ?? null, 'name_date' => $r['name_date'], 'name_date_source' => $r['name_date_source']];
             if (isset($r['files']['medium'])) $values += ['medium_key' => $r['files']['medium']['key'], 'medium_sha256' => $r['files']['medium']['sha256'],
                 'medium_width' => $r['medium_width'], 'medium_height' => $r['medium_height']];
             $columns = array_keys($values);

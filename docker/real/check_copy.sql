@@ -79,6 +79,11 @@ SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table
 PREPARE gallery_stmt FROM @gallery_check;
 EXECUTE gallery_stmt;
 DEALLOCATE PREPARE gallery_stmt;
+-- GA51 photo names (album code, serial, name date): 'not-installed' before the GA51 migration.
+SET @gallery_check=IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='gallery_album_codes'),'SELECT ''gallery_names'' AS t,(SELECT COUNT(*) FROM gallery_album_codes) AS n,MD5(CONCAT_WS(''#'',(SELECT GROUP_CONCAT(CAST(JSON_ARRAY(wedding_id,next_code) AS CHAR) ORDER BY wedding_id SEPARATOR ''~'') FROM gallery_album_codes),(SELECT GROUP_CONCAT(CAST(JSON_ARRAY(id,code,next_photo_no) AS CHAR) ORDER BY id SEPARATOR ''~'') FROM gallery_albums),(SELECT GROUP_CONCAT(CAST(JSON_ARRAY(id,photo_no,name_date,name_date_source) AS CHAR) ORDER BY id SEPARATOR ''~'') FROM gallery_photos))) AS fp,1 AS complete','SELECT ''gallery_names'' AS t,0 AS n,''not-installed'' AS fp,1 AS complete');
+PREPARE gallery_stmt FROM @gallery_check;
+EXECUTE gallery_stmt;
+DEALLOCATE PREPARE gallery_stmt;
 SET @gallery_check=IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('gallery_albums','gallery_photos','gallery_members','gallery_album_acl','gallery_download_logs'))=5,'SELECT ''gallery_relations'' AS t,(SELECT COUNT(*) FROM gallery_albums a LEFT JOIN weddings w ON w.id=a.wedding_id WHERE w.id IS NULL) AS albums,(SELECT COUNT(*) FROM gallery_photos p LEFT JOIN gallery_albums a ON a.id=p.album_id WHERE a.id IS NULL) AS photos,(SELECT COUNT(*) FROM gallery_albums a LEFT JOIN gallery_photos p ON p.id=a.cover_photo_id AND p.album_id=a.id WHERE a.cover_photo_id IS NOT NULL AND p.id IS NULL) AS covers,(SELECT COUNT(*) FROM gallery_album_acl c LEFT JOIN gallery_albums a ON a.id=c.album_id LEFT JOIN gallery_members m ON m.id=c.member_id WHERE a.id IS NULL OR m.id IS NULL OR a.wedding_id<>m.wedding_id OR c.can_download NOT IN(0,1)) AS acl','SELECT ''gallery_relations'' AS t,''not-installed-or-incomplete'' AS state');
 PREPARE gallery_stmt FROM @gallery_check;
 EXECUTE gallery_stmt;

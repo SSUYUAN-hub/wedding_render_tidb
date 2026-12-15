@@ -97,7 +97,7 @@ if [ "$MODE" = restore_dump ]; then
     echo "$b	$(wc -c < "$f" | tr -d ' ')" >> /tmp/list
   done
   # 每張核對表都要有結構檔；正式庫有資料的表要有資料檔（依 prod_check.txt 筆數）
-  for t in $(cut -f1 /bk/prod_check.txt | grep -vxE 'sums|orphans|gallery_relations'); do
+  for t in $(cut -f1 /bk/prod_check.txt | grep -vxE 'sums|orphans|gallery_relations|gallery_names'); do
     [ -e "/bk/dump/wedding.$t-schema.sql" ] || { echo "缺少結構檔：$t"; BAD=1; }
     pn=$(awk -F'\t' -v t="$t" '$1==t {print $2}' /bk/prod_check.txt)
     n=$(ls /bk/dump 2>/dev/null | grep -cE "^wedding\.$t\.[0-9]+\.sql\$" || true)

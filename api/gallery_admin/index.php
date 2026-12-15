@@ -9,9 +9,9 @@ gallery_api(function(){
             gallery_json(['albums'=>$rows,'write_enabled'=>env_bool('GALLERY_WRITE_ENABLED',false),'worker_enabled'=>env_bool('GALLERY_WORKER_ENABLED',false),'upload_enabled'=>gallery_upload_enabled()]);
         }
         if($action==='photos'){
-            $album=gallery_album_row($_GET['album']??'',$wid);$offset=max(0,min(100000,(int)($_GET['offset']??0)));$count=$db->prepare("SELECT COUNT(*) FROM gallery_photos WHERE album_id=? AND status<>'deleting'");$count->execute([$album['id']]);$album['photo_count']=(int)$count->fetchColumn();$album['cover']=null;if($album['cover_photo_id']){$cover=$db->prepare("SELECT * FROM gallery_photos WHERE id=? AND album_id=? AND status<>'deleting'");$cover->execute([$album['cover_photo_id'],$album['id']]);$row=$cover->fetch();if($row)$album['cover']=gallery_photo_public($row);}
+            $album=gallery_album_row($_GET['album']??'',$wid);$offset=max(0,min(100000,(int)($_GET['offset']??0)));$count=$db->prepare("SELECT COUNT(*) FROM gallery_photos WHERE album_id=? AND status<>'deleting'");$count->execute([$album['id']]);$album['photo_count']=(int)$count->fetchColumn();$album['cover']=null;if($album['cover_photo_id']){$cover=$db->prepare("SELECT * FROM gallery_photos WHERE id=? AND album_id=? AND status<>'deleting'");$cover->execute([$album['cover_photo_id'],$album['id']]);$row=$cover->fetch();if($row)$album['cover']=gallery_photo_admin($row,$album['code']);}
             $query=$db->prepare('SELECT * FROM gallery_photos WHERE album_id=? ORDER BY sort_order,id LIMIT 61 OFFSET '.$offset);$query->execute([$album['id']]);$rows=$query->fetchAll();$hasMore=count($rows)>60;if($hasMore)array_pop($rows);
-            gallery_json(['album'=>$album,'photos'=>array_map('gallery_photo_public',$rows),'next'=>$hasMore?$offset+60:null,'pending_upload_jobs'=>gallery_pending_upload_jobs($db,$album['id']),'pending_deletes'=>gallery_pending_deletes($db,$album['id'])]);
+            gallery_json(['album'=>$album,'photos'=>array_map(fn($r)=>gallery_photo_admin($r,$album['code']),$rows),'next'=>$hasMore?$offset+60:null,'pending_upload_jobs'=>gallery_pending_upload_jobs($db,$album['id']),'pending_deletes'=>gallery_pending_deletes($db,$album['id'])]);
         }
         // GA46: lets the browser skip processing a photo the album already has.
         if($action==='photo_exists'){
@@ -23,14 +23,16 @@ gallery_api(function(){
         }
         if($action==='members'){$query=$db->prepare('SELECT id,account,display_name,status FROM gallery_members WHERE wedding_id=? ORDER BY display_name,id');$query->execute([$wid]);$members=$query->fetchAll();$query=$db->prepare('SELECT c.album_id,c.member_id,c.can_download FROM gallery_album_acl c JOIN gallery_albums a ON a.id=c.album_id JOIN gallery_members m ON m.id=c.member_id WHERE a.wedding_id=? AND m.wedding_id=?');$query->execute([$wid,$wid]);gallery_json(['members'=>$members,'acl'=>$query->fetchAll()]);}
         if($action==='jobs'){$query=$db->prepare('SELECT j.id,j.album_id,j.kind,j.status,j.attempts,j.last_error,j.created_at,j.updated_at,a.title AS album_title,(JSON_EXTRACT(j.payload,\'$.direct\') IS NOT NULL) AS direct FROM gallery_jobs j LEFT JOIN gallery_albums a ON a.id=j.album_id WHERE j.wedding_id=? AND j.kind<>\'archive\' ORDER BY j.created_at DESC,j.id DESC LIMIT 100');$query->execute([$wid]);gallery_json($query->fetchAll());}
-        if($action==='logs'){$query=$db->prepare('SELECT l.id,m.display_name,a.title,p.original_name,l.resource_type,l.terms_version,l.issued_at,l.expires_at FROM gallery_download_logs l JOIN gallery_members m ON m.id=l.member_id LEFT JOIN gallery_albums a ON a.id=l.album_id LEFT JOIN gallery_photos p ON p.id=l.resource_id WHERE m.wedding_id=? ORDER BY l.issued_at DESC,l.id DESC LIMIT 100');$query->execute([$wid]);gallery_json($query->fetchAll());}
+        if($action==='logs'){$query=$db->prepare('SELECT l.id,m.display_name,a.title,a.code,p.original_name,p.photo_no,p.name_date,p.mime_type,l.resource_type,l.terms_version,l.issued_at,l.expires_at FROM gallery_download_logs l JOIN gallery_members m ON m.id=l.member_id LEFT JOIN gallery_albums a ON a.id=l.album_id LEFT JOIN gallery_photos p ON p.id=l.resource_id WHERE m.wedding_id=? ORDER BY l.issued_at DESC,l.id DESC LIMIT 100');$query->execute([$wid]);
+            // GA51: the log shows the photo's current name (the same name the family downloads).
+            gallery_json(array_map(function($l){$l['original_name']=$l['original_name']===null?null:gallery_photo_name($l,$l['code']);return array_diff_key($l,array_flip(['code','photo_no','name_date','mime_type']));},$query->fetchAll()));}
         gallery_json('找不到操作',404);
     }
     gallery_post();$input=gallery_input();$db->beginTransaction();
     try{
         gallery_admin_lock($db);$result=[];
         if($action==='album_create'){
-            $id=gallery_new_id();$db->prepare("INSERT INTO gallery_albums(id,wedding_id,title,status) VALUES(?,?,?,'draft')")->execute([$id,$wid,gallery_text($input['title']??null,150)]);$result=['id'=>$id];
+            $id=gallery_new_id();$db->prepare("INSERT INTO gallery_albums(id,wedding_id,title,code,status) VALUES(?,?,?,?,'draft')")->execute([$id,$wid,gallery_text($input['title']??null,150),gallery_next_album_code($db,$wid)]);$result=['id'=>$id];
         }elseif($action==='album_save'){
             $album=gallery_album_row($input['id']??'',$wid,true);if($album['status']==='deleting')throw new AppException('GALLERY_INPUT','相簿正在刪除');
             $status=$input['status']??'';if(!in_array($status,['draft','published','hidden'],true))throw new AppException('GALLERY_INPUT','相簿狀態不正確');
@@ -63,7 +65,17 @@ gallery_api(function(){
         }elseif($action==='photo_save'){
             $album=gallery_album_row($input['album_id']??'',$wid,true);$id=gallery_id($input['id']??'');$status=$input['status']??'';$order=$input['sort_order']??0;
             if(!in_array($status,['ready','hidden'],true)||!is_int($order)||abs($order)>1000000)throw new AppException('GALLERY_INPUT','照片狀態或排序不正確');
-            $query=$db->prepare("SELECT id FROM gallery_photos WHERE id=? AND album_id=? AND status<>'deleting' FOR UPDATE");$query->execute([$id,$album['id']]);if(!$query->fetchColumn())throw new AppException('GALLERY_DENIED','找不到照片');$db->prepare('UPDATE gallery_photos SET status=?,sort_order=? WHERE id=?')->execute([$status,$order,$id]);
+            $query=$db->prepare("SELECT id,name_date_source,created_at FROM gallery_photos WHERE id=? AND album_id=? AND status<>'deleting' FOR UPDATE");$query->execute([$id,$album['id']]);$photo=$query->fetch();if(!$photo)throw new AppException('GALLERY_DENIED','找不到照片');$db->prepare('UPDATE gallery_photos SET status=?,sort_order=? WHERE id=?')->execute([$status,$order,$id]);
+            // GA51: a photo without an EXIF shooting date uses the upload date in its name, or a date the admin chooses (null = upload date).
+            if(array_key_exists('name_date',$input)){
+                $date=$input['name_date'];
+                if($photo['name_date_source']==='exif')throw new AppException('GALLERY_INPUT','這張照片的拍攝時間已從照片讀取，不能修改');
+                if($date===null){$db->prepare("UPDATE gallery_photos SET name_date=?,name_date_source='upload' WHERE id=?")->execute([substr((string)$photo['created_at'],0,10),$id]);}
+                else{
+                    if(!is_string($date)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m)||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])||(int)$m[1]<1900||(int)$m[1]>2100)throw new AppException('GALLERY_INPUT','拍攝日期格式不正確');
+                    $db->prepare("UPDATE gallery_photos SET name_date=?,name_date_source='manual' WHERE id=?")->execute([$date,$id]);
+                }
+            }
         }elseif($action==='photos_delete'||$action==='album_delete'){
             gallery_writer_config();$album=gallery_album_row($input['album_id']??'',$wid,true);
             if(($input['confirmed']??false)!==true)throw new AppException('GALLERY_INPUT','請確認要刪除的範圍');

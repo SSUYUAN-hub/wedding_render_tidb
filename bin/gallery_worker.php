@@ -11,7 +11,7 @@ try{
     do{
         try{
             if($db===null){$db=getDB(true);$writer=new GalleryR2(gallery_writer_config());}
-            $job=gallery_claim_job($db);if($job)gallery_execute_job($db,$writer,$job);else{gallery_expire_incoming($db,$writer);gallery_expire_archives($db,$writer);if(!$once)sleep(2);}
+            $job=gallery_claim_job($db);if($job)gallery_execute_job($db,$writer,$job);else{gallery_expire_incoming($db,$writer);gallery_expire_archives($db,$writer);if(gallery_backfill_names($db,$writer)===0&&!$once)sleep(2);}
             $failures=0;
         }catch(Throwable $e){
             if($once||++$failures>=GALLERY_WORKER_MAX_FAILURES)throw $e;

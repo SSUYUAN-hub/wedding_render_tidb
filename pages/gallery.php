@@ -15,6 +15,7 @@ $pageTitle='家庭相簿';$pageStyles=['gallery.css'];require dirname(__DIR__).'
     <p id="gallery-admin-message" role="status" aria-live="polite"></p>
     <section id="gallery-admin-screen"></section>
   </div>
+  <dialog id="gallery-photo-dialog" class="ga-photo-dialog" aria-labelledby="gallery-photo-dialog-title"></dialog>
   <dialog id="gallery-admin-confirm" aria-labelledby="gallery-confirm-title" aria-describedby="gallery-confirm-description"><form method="dialog"><div class="ga-confirm-body"><span class="ga-confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span><div class="ga-confirm-copy"><h2 id="gallery-confirm-title">確認刪除</h2><p id="gallery-confirm-description"></p><p class="gallery-muted">雲端原圖、預覽與縮圖將被清理，無法復原。你電腦中的原始照片不受影響。</p></div></div><div class="gallery-actions"><button class="gallery-button" value="cancel">取消</button><button type="button" class="gallery-button gallery-danger" id="gallery-confirm-yes">確認刪除</button></div></form></dialog>
 </main>
 </div></div><script type="module" src="/wedding/assets/js/gallery-admin.js"></script></body></html>

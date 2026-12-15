@@ -68,6 +68,11 @@ final class GalleryR2 {
         }catch(Throwable $e){$this->verify($item);}finally{fclose($stream);}
         $this->verify($item);return true;
     }
+    // GA51: first bytes of an original (EXIF shooting date) without downloading the whole photo.
+    public function readHead(string $key,int $bytes): string {
+        $this->privateKey($key);
+        return (string)$this->client->getObject(['Bucket'=>$this->config['bucket'],'Key'=>$key,'Range'=>'bytes=0-'.($bytes-1)])['Body'];
+    }
     public function fetchFile(string $key,string $path): void {
         $this->privateKey($key);$this->client->getObject(['Bucket'=>$this->config['bucket'],'Key'=>$key,'SaveAs'=>$path]);
     }

@@ -81,7 +81,7 @@ function gallery_worker_archive(PDO $db,GalleryR2 $writer,array $job,array $payl
     if(!$member)throw new AppException('GALLERY_DENIED','成員已停用');
     $album=gallery_allowed_album($job['album_id'],$member,true);
     $ids=array_map('gallery_id',$payload['photo_ids']??[]);if(!$ids)throw new AppException('GALLERY_ARCHIVE_CHANGED','沒有照片');
-    $rows=[];foreach(array_chunk($ids,500) as $chunk){$query=$db->prepare("SELECT id,original_key,original_name,file_size FROM gallery_photos WHERE album_id=? AND status='ready' AND id IN (".implode(',',array_fill(0,count($chunk),'?')).")");$query->execute(array_merge([$album['id']],$chunk));foreach($query->fetchAll() as $row)$rows[$row['id']]=$row;}
+    $rows=[];foreach(array_chunk($ids,500) as $chunk){$query=$db->prepare("SELECT id,original_key,original_name,photo_no,name_date,mime_type,file_size FROM gallery_photos WHERE album_id=? AND status='ready' AND id IN (".implode(',',array_fill(0,count($chunk),'?')).")");$query->execute(array_merge([$album['id']],$chunk));foreach($query->fetchAll() as $row)$rows[$row['id']]=$row;}
     if(count($rows)!==count($ids))throw new AppException('GALLERY_ARCHIVE_CHANGED','照片已變更');
     $ordered=array_map(fn($id)=>$rows[$id],$ids);$bytes=array_sum(array_map(fn($r)=>(int)$r['file_size'],$ordered));
     if($bytes>GALLERY_ARCHIVE_MAX_BYTES)throw new AppException('GALLERY_ARCHIVE_TOO_LARGE','超過上限');
@@ -96,7 +96,7 @@ function gallery_worker_archive(PDO $db,GalleryR2 $writer,array $job,array $payl
     };
     try{
         $zip=new GalleryZipWriter(function(string $data)use(&$buffer,$flush){$buffer.=$data;if(strlen($buffer)>=8*1024*1024)$flush(false);});
-        $names=gallery_archive_names(array_column($ordered,'original_name'));$beat=time();
+        $names=gallery_archive_names(array_map(fn($r)=>gallery_photo_name($r,$album['code']),$ordered));$beat=time();
         foreach($ordered as $i=>$row){
             $stream=$writer->openRead($row['original_key']);
             try{$zip->addFile($names[$i],function()use($stream,$db,$job,&$beat){if(time()-$beat>=5){gallery_job_lease($db,$job);$beat=time();}while(!$stream->eof()){$chunk=(string)$stream->read(1048576);if($chunk!=='')return $chunk;}return '';},(int)$row['file_size']);}finally{$stream->close();}

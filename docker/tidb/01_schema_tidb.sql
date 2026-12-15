@@ -255,6 +255,8 @@ CREATE TABLE gallery_albums (
  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
  wedding_id INT NOT NULL,
  title VARCHAR(150) NOT NULL,
+ code CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ next_photo_no INT UNSIGNED NOT NULL DEFAULT 1,
  description TEXT NULL,
  cover_photo_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
  event_date DATE NULL,
@@ -262,6 +264,7 @@ CREATE TABLE gallery_albums (
  status VARCHAR(20) NOT NULL DEFAULT 'draft',
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_album_code (wedding_id,code),
  KEY idx_album_list (wedding_id,status,sort_order,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -269,6 +272,9 @@ CREATE TABLE gallery_photos (
  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
  album_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  original_name VARCHAR(255) NOT NULL,
+ photo_no INT UNSIGNED NULL,
+ name_date DATE NULL,
+ name_date_source VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NULL,
  original_key VARCHAR(512) NOT NULL,
  thumbnail_key VARCHAR(512) NOT NULL,
  preview_key VARCHAR(512) NOT NULL,
@@ -293,7 +299,14 @@ CREATE TABLE gallery_photos (
  status VARCHAR(20) NOT NULL DEFAULT 'ready',
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE KEY uq_album_hash (album_id,sha256),
+ UNIQUE KEY uq_album_photo_no (album_id,photo_no),
  KEY idx_photo_page (album_id,status,sort_order,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GA51: per-wedding album code counter (codes are never reused)
+CREATE TABLE gallery_album_codes (
+ wedding_id INT NOT NULL PRIMARY KEY,
+ next_code INT UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE gallery_members (

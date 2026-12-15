@@ -3,6 +3,7 @@ require_once dirname(__DIR__) . '/db.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/manifest.php';
 require_once __DIR__ . '/r2.php';
+require_once __DIR__ . '/names.php';
 
 const GALLERY_TERMS_VERSION = '2026-12-12-v1';
 const GALLERY_TERMS = '照片僅供家庭成員私人保存與欣賞；未經相關當事人同意，請勿公開發布、轉傳至家庭範圍外或作商業使用。';
@@ -50,7 +51,19 @@ function gallery_album_row(string $id, int $weddingId, bool $lock=false): array 
     $query->execute([gallery_id($id),$weddingId]);$row=$query->fetch();
     if(!$row)throw new AppException('GALLERY_DENIED','找不到可使用的相簿');return $row;
 }
-function gallery_photo_public(array $row): array {
-    return ['id'=>$row['id'],'name'=>$row['original_name'],'width'=>(int)$row['preview_width'],'height'=>(int)$row['preview_height'],
+// GA51: "AA-20261206-0001.jpg" once the album has a code and the photo has a number and a name date; until the
+// background pass has read the shooting date, the original file name is shown.
+function gallery_photo_name(array $p, ?string $code): string {
+    if(!$code||empty($p['photo_no'])||empty($p['name_date']))return (string)$p['original_name'];
+    $ext=['image/png'=>'png','image/webp'=>'webp'][$p['mime_type']??'']??'jpg';
+    return sprintf('%s-%s-%04d.%s',$code,str_replace('-','',substr((string)$p['name_date'],0,10)),(int)$p['photo_no'],$ext);
+}
+// GA51: the admin page also needs the original name and where the name date comes from (settings dialog).
+function gallery_photo_admin(array $row, ?string $code): array {
+    return gallery_photo_public($row,$code)+['original_name'=>$row['original_name'],'taken_at'=>$row['taken_at'],'name_date'=>$row['name_date'],
+        'name_date_source'=>$row['name_date_source'],'upload_date'=>substr((string)$row['created_at'],0,10),'photo_no'=>$row['photo_no']===null?null:(int)$row['photo_no'],'name_ext'=>['image/png'=>'png','image/webp'=>'webp'][$row['mime_type']]??'jpg'];
+}
+function gallery_photo_public(array $row, ?string $code=null): array {
+    return ['id'=>$row['id'],'name'=>gallery_photo_name($row,$code),'width'=>(int)$row['preview_width'],'height'=>(int)$row['preview_height'],
         'thumbnail'=>gallery_storage()->signedRead($row['thumbnail_key'],300),'status'=>$row['status'],'order'=>(int)$row['sort_order']];
 }

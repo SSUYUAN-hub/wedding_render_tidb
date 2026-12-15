@@ -2,7 +2,7 @@
 require dirname(__DIR__,2).'/includes/gallery/auth.php';
 function gallery_preview_item(array $row,array $album): array {
     $storage=gallery_storage();
-    return ['id'=>$row['id'],'src'=>$storage->signedRead($row['preview_key'],300),'thumbnail'=>$storage->signedRead($row['thumbnail_key'],300),'medium'=>!empty($row['medium_key'])?$storage->signedRead($row['medium_key'],300):null,'medium_width'=>(int)($row['medium_width']??0),'medium_height'=>(int)($row['medium_height']??0),'width'=>(int)$row['preview_width'],'height'=>(int)$row['preview_height'],'name'=>$row['original_name'],'can_download'=>(bool)$album['can_download']];
+    return ['id'=>$row['id'],'src'=>$storage->signedRead($row['preview_key'],300),'thumbnail'=>$storage->signedRead($row['thumbnail_key'],300),'medium'=>!empty($row['medium_key'])?$storage->signedRead($row['medium_key'],300):null,'medium_width'=>(int)($row['medium_width']??0),'medium_height'=>(int)($row['medium_height']??0),'width'=>(int)$row['preview_width'],'height'=>(int)$row['preview_height'],'name'=>gallery_photo_name($row,$album['code']),'can_download'=>(bool)$album['can_download']];
 }
 gallery_api(function(){
     if($_SERVER['REQUEST_METHOD']!=='GET')gallery_json('請使用GET',405);$member=gallery_member();

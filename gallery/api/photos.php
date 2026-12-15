@@ -10,5 +10,5 @@ gallery_api(function(){
     }
     $query=getDB()->prepare("SELECT * FROM gallery_photos WHERE album_id=? AND status='ready'$where ORDER BY sort_order,id LIMIT ".($limit+1));$query->execute($values);$rows=$query->fetchAll();$hasMore=count($rows)>$limit;if($hasMore)array_pop($rows);$last=end($rows);
     $next=$hasMore?rtrim(strtr(base64_encode(json_encode([(int)$last['sort_order'],$last['id']])),'+/','-_'),'='):null;
-    gallery_json(['album'=>['id'=>$album['id'],'title'=>$album['title'],'can_download'=>(bool)$album['can_download']], 'photos'=>array_map('gallery_photo_public',$rows),'next'=>$next]);
+    gallery_json(['album'=>['id'=>$album['id'],'title'=>$album['title'],'can_download'=>(bool)$album['can_download']], 'photos'=>array_map(fn($r)=>gallery_photo_public($r,$album['code']),$rows),'next'=>$next]);
 });

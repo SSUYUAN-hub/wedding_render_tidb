@@ -93,7 +93,9 @@ function gallery_direct_upload(): array {
         session_write_close();
         foreach($row['files'] as $kind=>$file)$writer->putFile($file['key'],$file['path'],$file['mime'],$file['sha256'],$kind==='original',$kind!=='original');
         $sequence=$db->prepare('SELECT GREATEST(COALESCE(MAX(sort_order),0),0)+10 FROM gallery_photos WHERE album_id=?');$sequence->execute([$aid]);$row['sort_order']=min(2147483647,(int)$sequence->fetchColumn());
-        $row['album_title']=$album['title'];$row['taken_at']=null;
+        $row['album_title']=$album['title'];
+        // GA51: shooting date from the original's EXIF (JPEG), else today's date; used in the photo name.
+        $head=$mime==='image/jpeg'?(string)file_get_contents($original['path'],false,null,0,GALLERY_NAME_HEAD_BYTES):'';$row+=gallery_name_fields($head);
         gallery_import($db,[$row],[$writer,'verify'],true,function(PDO $db)use($aid,$wid){gallery_admin_lock($db);$album=gallery_album_row($aid,$wid,true);if($album['status']==='deleting')throw new AppException('GALLERY_INPUT','相簿正在刪除');});
         $db->prepare("UPDATE gallery_jobs SET status='done',result_photo_id=? WHERE id=? AND status='receiving'")->execute([$photoId,$jobId]);
         return ['duplicate'=>false,'photo_id'=>$photoId];
