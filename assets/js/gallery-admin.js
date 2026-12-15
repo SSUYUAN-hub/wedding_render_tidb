@@ -13,7 +13,7 @@ const encoderReady=createProcessor().then(e=>{encoder=e;},()=>{encoderError='這
 let tab='albums',albums=[],photos=[],activeAlbum=null,offset=null,selected=new Set(),members=[],acl=[],activeMember=null,writeEnabled=false,workerEnabled=false,uploadEnabled=false,confirmAction=null,uploadBusy=false,pollTimer=null,uploadNote='',localUploads=[],pendingUploadJobs=[],pendingDeletes=0,addOpen=false,sorting=false,draft=[],dragId=null;
 const button=(text,action,extra='',primary=false)=>`<button type="button" class="gallery-button${primary?' gallery-primary':''}" data-action="${action}" ${extra}>${text}</button>`;
 const chip=status=>`<span class="ga-chip ga-chip-${escape(status)}">${statuses[status]||escape(status)}</span>`;
-const when=ts=>ts?new Date(String(ts).replace(' ','T')+'Z').toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const when=ts=>ts?new Date(String(ts).replace(' ','T')+'Z').toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'';
 const icon={
  photo:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/></svg>',
  upload:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
