@@ -34,14 +34,18 @@ date_default_timezone_set('Asia/Taipei');
     define('DB_SSL_CA', $ca);
 })();
 
-function getDB(): PDO {
+// GA50：$reconnect 供背景程序在連線被資料庫中斷後重新連線。
+function getDB(bool $reconnect = false): PDO {
     static $pdo = null;
+    if ($reconnect) $pdo = null;
     if ($pdo === null) {
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', DB_HOST, DB_PORT, DB_NAME, DB_CHARSET);
         $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
+            // GA50：連不上資料庫時 5 秒內回錯誤，不讓網頁請求卡住、處理程序堆積
+            PDO::ATTR_TIMEOUT            => 5,
         ];
         if (DB_SSL_CA !== null) {
             $options[PDO::MYSQL_ATTR_SSL_CA] = DB_SSL_CA;

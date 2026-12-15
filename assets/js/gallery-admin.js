@@ -81,7 +81,7 @@ function notePending(data){pendingUploadJobs=data.pending_upload_jobs||[];pendin
 function pollAlbumIfBusy(){if(uploadBusy)return;/* GA46: during a batch the album refreshes after each finished photo instead */if(pendingUploadJobs.length||pendingDeletes||localUploads.some(u=>u.aid===activeAlbum.id&&u.stage!=='ready'))schedulePoll(refreshAlbum);}
 // GA46: each chosen file gets a card at once: 等待處理 → 電腦處理中 → 上傳中 n%; it leaves when the photo is in the album or the file fails.
 // The card shows the browser-made thumbnail (never the full original, which is heavy on phones).
-function localLabel(u){return u.stage==='ready'?'完成':u.stage==='proc'?'電腦處理中':u.stage==='send'?`上傳中 ${Math.round(u.pct||0)}%`:u.stage==='done'?'完成':'等待處理';}
+function localLabel(u){return u.stage==='ready'?'完成':u.stage==='proc'?'電腦處理中':u.stage==='queued'?'等待上傳':u.stage==='send'?`上傳中 ${Math.round(u.pct||0)}%`:u.stage==='done'?'完成':'等待處理';}
 function localCard(u){const pct=u.stage==='send'?Math.round(u.pct||0):0;const ready=u.stage==='ready',img=u.url?`<img src="${escape(u.url)}" alt="${escape(u.name)}">`:'';return `<article class="ga-photo is-local${ready?' is-done':''}" data-local="${u.key}"><div class="ga-photo-media">${ready?`<button type="button" class="ga-photo-open" data-action="preview-local" data-key="${u.key}" aria-label="預覽 ${escape(u.name)}">${img}</button>`:img}${ready&&activeAlbum&&activeAlbum.cover_photo_id===u.photoId?'<span class="ga-cover-badge">★ 封面</span>':''}<span class="ga-photo-status">${localLabel(u)}</span>${u.stage==='send'?`<span class="ga-photo-progress"><i style="width:${pct}%"></i></span>`:''}</div><div class="ga-photo-meta"><span class="ga-photo-name" title="${escape(u.name)}">${escape(u.name)}</span>${ready?coverButton(u.photoId):''}</div></article>`;}
 function repaintLocal(u){const card=screen.querySelector(`[data-local="${u.key}"]`);if(card)card.outerHTML=localCard(u);}
 function dropLocal(u){localUploads=localUploads.filter(x=>x!==u);if(u.url)URL.revokeObjectURL(u.url);screen.querySelector(`[data-local="${u.key}"]`)?.remove();}
@@ -241,7 +241,7 @@ async function upload(list){
  const aid=activeAlbum.id,failures=[],items=[];let completed=0,duplicates=0,finished=0;
  for(const file of files){if(!ACCEPTED.includes(file.type))failures.push(file.name+'：格式不支援');else if(file.size>MAX_BYTES)failures.push(file.name+'：超過 32 MB');else items.push({aid,job:null,key:Math.random().toString(36).slice(2),name:file.name,file,url:'',stage:'wait',pct:0});}
  const total=items.length,el=id=>document.getElementById(id);
- const paint=()=>{const bar=el('gallery-upload-bar'),progress=el('gallery-upload-progress');if(!bar||!progress)return;const partial=items.reduce((t,u)=>t+(u.stage==='proc'?0.25:u.stage==='send'?0.5+(u.pct||0)/200:0),0);bar.hidden=!total;bar.value=total?Math.min(100,(finished+partial)/total*100):0;const proc=items.filter(u=>u.stage==='proc').length,send=items.filter(u=>u.stage==='send').length;uploadNote=`在這台裝置處理照片並上傳（最多同時處理 ${encoder.size} 張）：已完成 ${finished}/${total} 張（處理中 ${proc} 張、上傳中 ${send} 張）。請先不要關閉這個頁面。`;progress.textContent=uploadNote;};
+ const paint=()=>{const bar=el('gallery-upload-bar'),progress=el('gallery-upload-progress');if(!bar||!progress)return;const partial=items.reduce((t,u)=>t+(u.stage==='proc'?0.25:u.stage==='queued'?0.5:u.stage==='send'?0.5+(u.pct||0)/200:0),0);bar.hidden=!total;bar.value=total?Math.min(100,(finished+partial)/total*100):0;const proc=items.filter(u=>u.stage==='proc').length,send=items.filter(u=>u.stage==='send').length;uploadNote=`在這台裝置處理照片並上傳（最多同時處理 ${encoder.size} 張）：已完成 ${finished}/${total} 張（處理中 ${proc} 張、上傳中 ${send} 張）。請先不要關閉這個頁面。`;progress.textContent=uploadNote;};
  const lock=await keepAwake();
  uploadBusy=true;el('gallery-upload-status').hidden=false;el('gallery-upload-files').disabled=true;el('gallery-drop').classList.add('is-busy');
  for(const u of [...items].reverse()){localUploads.push(u);addLocalCard(u);}paint();
@@ -253,15 +253,16 @@ async function upload(list){
    else{/* GA47: the card stays, marked 完成, until the refreshed grid shows the real photo */u.stage='ready';u.photoId=result.photo_id;u.width=made.width;u.height=made.height;u.file=null;finished++;repaintLocal(u);paint();if(activeAlbum&&activeAlbum.id===aid)schedulePoll(refreshAlbum);}}
   catch(error){finish(u,error);}};
  try{
-  let next=0;const sendLimit=encoder.size+1;
+  let next=0;const sendLimit=2; // GA50: at most 2 uploads at the server at once (512 MiB); the computer still processes encoder.size photos ahead
   const slot=async()=>{while(next<items.length){const u=items[next++];
-   while(sending.size>=sendLimit)await Promise.race(sending);
    try{
     const sha=await sha256(u.file);
     if(sha&&(await api('photo_exists',null,'&album='+encodeURIComponent(aid)+'&sha='+sha)).exists){completed++;duplicates++;finish(u);continue;}
     u.stage='proc';repaintLocal(u);paint();
     const made=await encoder.process(u.file);
-    u.url=URL.createObjectURL(made.thumbnail);
+    u.url=URL.createObjectURL(made.thumbnail);u.stage='queued';repaintLocal(u);paint();
+    // GA50: wait for a free send slot after processing, so the next photo is ready while two are sending.
+    while(sending.size>=sendLimit)await Promise.race(sending);
     const task=send(u,made).finally(()=>sending.delete(task));sending.add(task);
    }catch(error){finish(u,error);}
   }};

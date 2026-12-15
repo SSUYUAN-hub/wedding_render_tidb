@@ -6,16 +6,37 @@ const bulkEnabled=canDownload;
 const photos=boot.photos.map(p=>({id:p.id,name:p.name,width:p.width,height:p.height,size:p.size||0,image:'',full:'',authorizedUntil:0})),photoById=new Map(photos.map(p=>[p.id,p]));
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Signed R2 URLs live 300s; reuse for 240s, share in-flight requests, and re-authorize on demand.
-const pendingAssets=new Map();
+// GA50: URLs are signed in batches of up to 60 (the photos asked for plus the next unsigned ones in album order),
+// so scrolling a large album sends about 1/60 of the requests; a failed batch is retried after 1, 3 and 8 seconds.
+const pendingAssets=new Map(),queuedAssets=new Map(),wait=ms=>new Promise(r=>setTimeout(r,ms));let batchTimer=0;
 function authorize(photo,refresh=false){
  if(!photo)return Promise.reject(Error('找不到照片'));
  if(!refresh&&photo.authorizedUntil>Date.now())return Promise.resolve(photo);
  if(pendingAssets.has(photo.id))return pendingAssets.get(photo.id);
- const task=(async()=>{const response=await fetch('/wedding/gallery/api/preview.php?id='+encodeURIComponent(photo.id),{credentials:'same-origin',cache:'no-store'});
-  if(response.status===401){location.assign('/wedding/gallery/login.php');throw Error('請重新登入');}
-  const result=await response.json().catch(()=>({}));if(!response.ok||!result.ok)throw Error(result.error||'照片暫時無法載入');
-  photo.image=result.data.thumbnail;photo.full=result.data.src;photo.medium=result.data.medium||'';photo.mediumWidth=result.data.medium_width||0;photo.authorizedUntil=Date.now()+240000;return photo;})();
- pendingAssets.set(photo.id,task);task.finally(()=>pendingAssets.delete(photo.id)).catch(()=>{});return task;
+ const entry={};entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
+ queuedAssets.set(photo.id,entry);pendingAssets.set(photo.id,entry.promise);entry.promise.finally(()=>pendingAssets.delete(photo.id)).catch(()=>{});
+ if(!batchTimer)batchTimer=setTimeout(flushAssets,15);
+ return entry.promise;
+}
+async function flushAssets(){
+ batchTimer=0;const entries=new Map([...queuedAssets].slice(0,60));for(const id of entries.keys())queuedAssets.delete(id);
+ if(queuedAssets.size)batchTimer=setTimeout(flushAssets,0);
+ const ids=[...entries.keys()],soon=Date.now()+60000;
+ for(let i=Math.max(...ids.map(id=>photos.indexOf(photoById.get(id))))+1;i<photos.length&&ids.length<60;i++){const p=photos[i];if(p.authorizedUntil<soon&&!pendingAssets.has(p.id)&&!ids.includes(p.id))ids.push(p.id);}
+ let error=Error('照片暫時無法載入');
+ for(let attempt=0;attempt<4;attempt++){
+  if(attempt)await wait([0,1000,3000,8000][attempt]);
+  try{const response=await fetch('/wedding/gallery/api/preview.php?ids='+ids.map(encodeURIComponent).join(','),{credentials:'same-origin',cache:'no-store'});
+   if(response.status===401){location.assign('/wedding/gallery/login.php');error=Error('請重新登入');break;}
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.ok){error=Error(result.error||'照片暫時無法載入');if(response.status>=400&&response.status<500)break;continue;}
+   const until=Date.now()+240000;
+   for(const d of result.data.photos){const p=photoById.get(d.id);if(!p)continue;p.image=d.thumbnail;p.full=d.src;p.medium=d.medium||'';p.mediumWidth=d.medium_width||0;p.authorizedUntil=until;}
+   for(const [id,e] of entries){const p=photoById.get(id);if(p&&p.authorizedUntil===until)e.resolve(p);else e.reject(Error('找不到照片'));}
+   return;
+  }catch(e){error=e;}
+ }
+ for(const e of entries.values())e.reject(error);
 }
 // GA37: grid uses thumbnail + 2048px medium when available; the full-size q95 is only for the viewer/zoom/slideshow.
 function applySource(img,p){const thumb=`${p.image} ${Math.round(400*p.width/Math.max(p.width,p.height))}w`;img.srcset=p.medium&&p.mediumWidth?`${thumb}, ${p.medium} ${p.mediumWidth}w`:`${thumb}, ${p.full} ${p.width}w`;img.src=p.image;}
@@ -220,14 +241,29 @@ archivePanel.querySelector('.gp-archive-go').onclick=async e=>{const button=e.cu
 archivePanel.querySelector('.gp-archive-retry').onclick=async e=>{if(!archiveScope)return;const button=e.currentTarget;button.disabled=true;try{await startArchive(archiveScope);}catch(error){renderArchive({...archiveJob,status:'failed',error:error.message});}finally{button.disabled=false;}};
 archivePanel.querySelector('.gp-archive-close').onclick=()=>{clearTimeout(archiveTimer);archivePanel.hidden=true;};
 
-// Grid images: authorize when near the viewport; one silent re-authorization if a signed URL has expired.
+// Grid images: authorize when near the viewport. GA50: a photo that fails to load is retried with a fresh URL after
+// 1, 3 and 8 seconds; if it still fails it is tried again when the network comes back or the page is shown again.
+const failedImages=new Set();
+function showGrid(img,photo,attempt=0){
+ authorize(photo,attempt>0).then(p=>{img.onerror=()=>{img.onerror=null;retryGrid(img,photo,attempt);};img.onload=()=>img.closest('.gp-photo')?.classList.remove('gp-failed');applySource(img,p);}).catch(()=>retryGrid(img,photo,attempt));
+}
+function retryGrid(img,photo,attempt){
+ if(attempt<3){setTimeout(()=>showGrid(img,photo,attempt+1),[1000,3000,8000][attempt]);return;}
+ img.removeAttribute('srcset');img.removeAttribute('src');img.closest('.gp-photo')?.classList.add('gp-failed');failedImages.add(img);
+}
+function retryFailed(){for(const img of failedImages){failedImages.delete(img);showGrid(img,photos[Number(img.closest('[data-index]').dataset.index)],1);}if(coverFailed)loadCover(1);}
+addEventListener('online',retryFailed);document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryFailed();});
 const thumbObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;thumbObserver.unobserve(entry.target);
- const img=entry.target,photo=photos[Number(img.closest('[data-index]').dataset.index)];
- authorize(photo).then(p=>{img.onerror=()=>{img.onerror=null;authorize(p,true).then(q=>applySource(img,q)).catch(()=>{img.removeAttribute('srcset');img.removeAttribute('src');});};applySource(img,p);}).catch(()=>{img.closest('.gp-photo')?.classList.add('gp-failed');});}},{rootMargin:'300px 0px'});
+ const img=entry.target;showGrid(img,photos[Number(img.closest('[data-index]').dataset.index)]);}},{rootMargin:'300px 0px'});
 for(const card of cards)thumbObserver.observe(card.querySelector('.gp-open img'));
 const coverImage=root.querySelector('.gp-cover>img');
 // GA38: covers use the 2048px medium when available.
-if(coverImage&&cover)authorize(cover).then(p=>{coverImage.onerror=()=>{coverImage.onerror=null;authorize(p,true).then(q=>{coverImage.src=q.medium||q.full;}).catch(()=>{});};coverImage.src=p.medium||p.full;}).catch(()=>{status.textContent='封面暫時無法載入，仍可瀏覽照片。';});
+let coverFailed=false;
+function loadCover(attempt=0){coverFailed=false;
+ authorize(cover,attempt>0).then(p=>{coverImage.onerror=()=>{coverImage.onerror=null;retryCover(attempt);};coverImage.onload=()=>{if(status.textContent.startsWith('封面暫時'))status.textContent='';};coverImage.src=p.medium||p.full;}).catch(()=>retryCover(attempt));
+}
+function retryCover(attempt){if(attempt<3){setTimeout(()=>loadCover(attempt+1),[1000,3000,8000][attempt]);return;}coverFailed=true;status.textContent='封面暫時無法載入，仍可瀏覽照片。';}
+if(coverImage&&cover)loadCover();
 // GA39: like Google Photos, keep the spinner until the first screen is ready, then reveal the whole page at once (max 1.5s).
 const routeSpinner=document.querySelector('.gallery-route-spinner');
 const imageReady=img=>new Promise(done=>{const ok=()=>img.getAttribute('src')&&img.complete&&img.naturalWidth>0;if(ok())return done();const timer=setInterval(()=>{if(ok()||img.closest('.gp-failed')){clearInterval(timer);done();}},50);setTimeout(()=>{clearInterval(timer);done();},1600);});
